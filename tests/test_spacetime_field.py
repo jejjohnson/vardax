@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import equinox as eqx
+from functax import diffops
 import geonnax
-from geonnax import diffops
 import jax
 import jax.numpy as jnp
 import lineax as lx
@@ -172,7 +172,7 @@ def _sampler(key):
 def _advection_1d(c: float = 0.5):
     # N[u] = ∂ₜu + c ∂ₓu at s = (t, x)
     def residual(field, s):
-        du = diffops.grad(lambda z: field(z)[0])(s)
+        du = diffops.gradient(lambda z: field(z)[0])(s)
         return (du[0] + c * du[1])[None]
 
     return residual

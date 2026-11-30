@@ -506,7 +506,7 @@ class ResidualPenalty(eqx.Module):
     e.g. a neural field) at the point s, cⱼ are the N_c collocation points and
     β_res is the ``weight``. Added to an observation cost it imposes the physics as
     a weak constraint, without a time-stepping model. Residuals are callables built
-    on `geonnax.diffops` (see `vardax.examples` for advection–diffusion and
+    on `functax.diffops` (see `vardax.examples` for advection–diffusion and
     vorticity-form Navier–Stokes); vardax does not import a PDE library.
 
     With a ``sampler``, the points are redrawn from a key on every call. If each

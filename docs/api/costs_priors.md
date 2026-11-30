@@ -32,7 +32,7 @@ residual $r(\vect{c}; \gvect{\theta}) \in \mathbb{R}^{D_r}$ is evaluated by auto
 fixed or redrawn from a key on every call, and scored as
 $\mathcal{J}_\text{res}(\gvect{\theta}) = \frac{\beta_\text{res}}{2 N_c} \sum_{j=1}^{N_c} \Vert r(\vect{c}_j; \gvect{\theta}) \Vert^2$.
 Residuals are plain callables `(field, s) -> (R,)` built on
-`geonnax.diffops`; vardax ships two references in `vardax.examples`,
+`functax.diffops`; vardax ships two references in `vardax.examples`,
 2-D advection–diffusion and 2-D incompressible Navier–Stokes in
 vorticity form (the field gives the streamfunction $\psi$, with
 $u = \nabla^\perp\psi$ and $\omega = \Delta\psi$).

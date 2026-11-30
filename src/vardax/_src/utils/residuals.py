@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 import einx
-from geonnax import diffops
+from functax import diffops
 import jax.numpy as jnp
 from jaxtyping import Array, Float
 
@@ -110,7 +110,7 @@ def advection_diffusion_2d(
             return field(space_time_point)[0]
 
         # (∂ₜq, ∂ₓq, ∂_y q)
-        tracer_gradient = diffops.grad(tracer)(point)
+        tracer_gradient = diffops.gradient(tracer)(point)
         # Δq = ∂ₓₓq + ∂_yy q at fixed t
         tracer_laplacian = diffops.laplacian(_at_time(tracer, point[0]))(point[1:])
         # v · ∇q
@@ -203,11 +203,11 @@ def navier_stokes_vorticity_2d(
             )
 
         # (∂ₜψ, ∂ₓψ, ∂_y ψ)
-        streamfunction_gradient = diffops.grad(streamfunction)(point)
+        streamfunction_gradient = diffops.gradient(streamfunction)(point)
         # v = (−∂_y ψ, ∂ₓψ)
         velocity = jnp.stack([-streamfunction_gradient[2], streamfunction_gradient[1]])
         # (∂ₜζ, ∂ₓζ, ∂_y ζ)
-        vorticity_gradient = diffops.grad(vorticity)(point)
+        vorticity_gradient = diffops.gradient(vorticity)(point)
         # Δζ at fixed t
         vorticity_laplacian = diffops.laplacian(_at_time(vorticity, point[0]))(
             point[1:]
