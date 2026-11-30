@@ -1,7 +1,7 @@
 """Family constructors for `LinearBasis`, one per family of design matrices Φ.
 
 Each builds the geometry, takes Φ from the matching pure function of
-``geonnax.basis``, attaches the diagonal prior Σ_z and returns a `LinearBasis`.
+``functax.basis``, attaches the diagonal prior Σ_z and returns a `LinearBasis`.
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ from collections.abc import Callable, Sequence
 from typing import Literal
 
 import einx
-import geonnax.basis as gnx_basis
+from functax.basis import eigen as fx_eigen, fourier as fx_fourier, local as fx_local
 import jax.numpy as jnp
 from jaxtyping import Array, ArrayLike, Float
 import numpy as np
@@ -129,7 +129,7 @@ def rbf_basis(
             f"widths must be strictly positive; got min={float(widths_array.min())}."
         )
     # [Φ]_nd = k(‖s_n − c_d‖ / ℓ_d)
-    design_matrix = gnx_basis.rbf_basis(
+    design_matrix = fx_local.rbf_basis(
         jnp.asarray(points),
         jnp.asarray(centers_array),
         jnp.asarray(widths_array),
@@ -239,7 +239,7 @@ def fourier_basis(
         else tuple(int(axis_modes) for axis_modes in num_modes)
     )
     # −∇²_s φ_d = γ_d φ_d on the box, with φ_d = 0 on its boundary
-    design_matrix, eigenvalues = gnx_basis.fourier_basis(
+    design_matrix, eigenvalues = fx_fourier.fourier_basis(
         jnp.asarray(centered), modes_per_axis, half_widths
     )
     # σ_d² = σ_k² S(γ_d)
@@ -314,12 +314,12 @@ def wavelet_basis(
     shape = (grid_shape,) if isinstance(grid_shape, int) else tuple(grid_shape)
     if len(shape) == 1:
         # Φ: 1-D synthesis matrix
-        design_matrix = gnx_basis.wavelet_basis_1d(
+        design_matrix = fx_local.wavelet_basis_1d(
             int(shape[0]), wavelet=wavelet, levels=levels
         )
     elif len(shape) == 2:
         # Φ: 2-D synthesis matrix
-        design_matrix = gnx_basis.wavelet_basis_2d(
+        design_matrix = fx_local.wavelet_basis_2d(
             int(shape[0]), int(shape[1]), wavelet=wavelet, levels=levels
         )
     else:
@@ -399,7 +399,7 @@ def eof_basis(
     """
     data_array = jnp.asarray(data)
     # X̃ = U diag(σ_svd) Φᵀ, keeping the leading modes
-    design_matrix, singular_values = gnx_basis.eof_basis(
+    design_matrix, singular_values = fx_eigen.eof_basis(
         data_array, n_modes, center=center
     )
     if isinstance(variance, str):

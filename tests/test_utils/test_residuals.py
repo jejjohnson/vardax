@@ -11,7 +11,7 @@ residual of a wrong coefficient (the negative controls).
 
 from __future__ import annotations
 
-from geonnax import diffops
+from functax import diffops
 import jax
 import jax.numpy as jnp
 import pytest
@@ -53,7 +53,7 @@ def gaussian_bump(s):
 
 def _adv_diff_terms(field, s):
     u = lambda z: field(z)[0]
-    du = diffops.grad(u)(s)
+    du = diffops.gradient(u)(s)
     lap = diffops.laplacian(_at_time(u, s[0]))(s[1:])
     return jnp.stack([du[0], jnp.dot(C, du[1:]), -KAPPA * lap])
 
@@ -131,8 +131,8 @@ def kolmogorov_forcing(s):
 def _ns_terms(field, s, forcing=None):
     psi = lambda z: field(z)[0]
     omega = lambda z: diffops.laplacian(_at_time(psi, z[0]))(z[1:])
-    dpsi = diffops.grad(psi)(s)
-    domega = diffops.grad(omega)(s)
+    dpsi = diffops.gradient(psi)(s)
+    domega = diffops.gradient(omega)(s)
     lap_omega = diffops.laplacian(_at_time(omega, s[0]))(s[1:])
     f = 0.0 if forcing is None else forcing(s)
     # u·∇ω split into its two products, which cancel for these flows.
@@ -194,7 +194,7 @@ def test_navier_stokes_nonlinear_term_is_active():
 def test_vorticity_convention_matches_curl():
     """ω = Δψ is the curl of u = ∇^⊥ψ = (−∂ᵧψ, ∂ₓψ)."""
     psi = lambda xy: jnp.sin(1.3 * xy[0]) * jnp.cos(0.7 * xy[1]) + xy[0] * xy[1] ** 2
-    u = lambda xy: jnp.array([-1.0, 1.0]) * diffops.grad(psi)(xy)[::-1]
+    u = lambda xy: jnp.array([-1.0, 1.0]) * diffops.gradient(psi)(xy)[::-1]
     xy = jnp.array([0.4, -0.9])
     assert jnp.allclose(diffops.curl2d(u)(xy), diffops.laplacian(psi)(xy), atol=1e-5)
 
