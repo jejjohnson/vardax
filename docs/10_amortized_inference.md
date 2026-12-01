@@ -286,12 +286,12 @@ rank of $\vect{x}_n$ in the sample. If $q$ is calibrated, the ranks
 are uniform across the sample. Failure indicates over- or
 under-confident posteriors.
 
-`simulation_based_calibration` takes three callables (posterior sampler, prior sampler, simulator) rather than the model, and reduces each state to its $\ell_2$ norm before ranking it among the samples.
-With $N_\mathcal{E} = 19$ samples per run the rank takes 20 values, grouped here into 5 bins of 4; a calibrated head gives about 20 runs per bin.
+`simulation_based_calibration` takes three callables (posterior sampler, prior sampler, simulator) rather than the model, and ranks each component of the state, not a norm of it, so a posterior that is wrong in sign fails.
+With $N_\mathcal{E} = 19$ samples per run the rank takes 20 values, grouped here into 5 bins of 4; a calibrated head gives about 20 runs per bin in each of the 4 components.
 The block continues the one above.
 
 ```{code-block} python
-:caption: Runs the simulation-based calibration gate of [](#sec-amortized-sbc) on the amortized posterior and tests the rank histogram for uniformity with a χ² test.
+:caption: Runs the simulation-based calibration gate of [](#sec-amortized-sbc) on the amortized posterior and tests the rank histogram of each component for uniformity with a χ² test.
 :label: code-amortized-sbc
 import jax.scipy.stats as jstats
 
@@ -334,8 +334,8 @@ def simulate_obs(state: Float[Array, "t n"], key: PRNGKeyArray) -> Float[Array, 
 
 
 # today (vardax)
-# rank of ‖x‖ among ‖x⁽ᵉ⁾‖, x⁽ᵉ⁾ ~ q(x | y; ν), over 100 runs
-ranks = vdx.simulation_based_calibration(  # → (100,)
+# rank of each xₙ,ᵈ among x⁽ᵉ⁾_d, x⁽ᵉ⁾ ~ q(x | y; ν), over 100 runs
+ranks = vdx.simulation_based_calibration(  # → (100, 4)
     sample_posterior,
     sample_prior,
     simulate_obs,
@@ -344,19 +344,21 @@ ranks = vdx.simulation_based_calibration(  # → (100,)
     n_samples=19,
 )
 # b = ⌊rank / 4⌋, five bins of four ranks
-rank_bins = ranks // 4  # (100,)
-# N_b, the runs in bin b
-bin_counts = jnp.bincount(rank_bins, length=5)  # (100,) → (5,)
-# (N_b − 20)²
-squared_excess = (bin_counts - 20) ** 2  # (5,)
-# χ² = ∑_b (N_b − 20)² / 20
-chi_square = einx.sum("b ->", squared_excess) / 20  # → ()
-# p = ℙ(χ²₄ ≥ χ²)
-p_value = jstats.chi2.sf(chi_square, 4)  # → ()
-print(bin_counts.tolist(), f"chi2 p = {float(p_value):.3f}")
+rank_bins = ranks // 4  # (100, 4)
+# N_b,d, the runs in bin b for component d
+bin_counts = jax.vmap(lambda r: jnp.bincount(r, length=5))(  # (100, 4) → (4, 5)
+    rank_bins.T
+)
+# (N_b,d − 20)²
+squared_excess = (bin_counts - 20) ** 2  # (4, 5)
+# χ²_d = ∑_b (N_b,d − 20)² / 20
+chi_square = einx.sum("d [b] -> d", squared_excess) / 20  # → (4,)
+# p_d = ℙ(χ²₄ ≥ χ²_d)
+p_value = jstats.chi2.sf(chi_square, 4)  # → (4,)
+print(bin_counts.tolist(), f"chi2 p = {[round(float(p), 3) for p in p_value]}")
 ```
 
-It prints `[30, 21, 19, 18, 12] chi2 p = 0.075`: the lowest bin is over-full, but the $\chi^2$ test does not reject uniformity at the $p > 0.01$ threshold.
+It prints `[[20, 12, 23, 16, 29], [13, 15, 20, 26, 26], [15, 22, 11, 28, 24], [13, 18, 22, 26, 21]] chi2 p = [0.075, 0.121, 0.05, 0.319]`: the highest bins run over-full, but the $\chi^2$ test does not reject uniformity in any component at the $p > 0.01$ threshold.
 
 All three gates ship in `vardax._src.utils.validation`, re-exported as `assert_posterior_agreement`, `assert_adjoint_calibrated` and `simulation_based_calibration`, and `tests/test_six_step_validation.py` tests them.
 
