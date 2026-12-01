@@ -154,6 +154,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from scipy import stats
 
+from diagnostix.skill import rank_uniformity
 from vardax import (
     Batch1D,
     DynTrajectory,
@@ -515,15 +516,16 @@ plt.show()
 # ### Simulation-based calibration
 #
 # The library gate, with posterior samples drawn from the Laplace Gaussian
-# via a Cholesky factor. The rank statistic is the $L^2$ norm of the state
-# (the function reduces to a scalar so that one histogram summarises the
-# vector case); a calibrated posterior gives uniform ranks on
-# $\{0, \ldots, n\}$. With $n = 99$ samples there are 100 possible ranks,
-# which ten bins split evenly; the shaded band is the 99 % interval a
-# uniform histogram of this size would stay within. Note what this test can and cannot see: a handful of tail
-# failures in one component barely move a norm-based rank histogram of a
-# hundred runs, so a pass here is necessary, not sufficient — which is
-# why the gates of chapter 14 are three, not one.
+# via a Cholesky factor. The function ranks each component of the state
+# separately, so a posterior that is wrong in one component, or in its sign,
+# fails in that component's histogram; a calibrated posterior gives uniform
+# ranks on $\{0, \ldots, n\}$ in every one. With $n = 99$ samples there are
+# 100 possible ranks, which ten bins split evenly; the shaded band is the
+# 99 % interval a uniform histogram of this size would stay within, and the
+# Kolmogorov-Smirnov $p$-value of each component comes from
+# `diagnostix.skill.rank_uniformity`. A pass here is still necessary, not
+# sufficient (ranks of each component say nothing about their joint law) —
+# which is why the gates of chapter 14 are three, not one.
 
 
 # %%
@@ -540,26 +542,30 @@ def sample_posterior(y, key, n):
 
 
 N_RUNS_SBC, N_SAMPLES = 100, 99  # 100 possible ranks, so ten bins of ten
-ranks = simulation_based_calibration(
+ranks = np.asarray(simulation_based_calibration(
     sample_posterior, sample_prior, simulate_obs,
     key=jax.random.PRNGKey(4), n_runs=N_RUNS_SBC, n_samples=N_SAMPLES,
-)
+))  # (N_RUNS_SBC, 3): one rank per run and component
+
+# Kolmogorov-Smirnov statistic of each component's ranks, with random tie-breaking
+jitter = np.random.default_rng(0).uniform(size=ranks.shape)
+uniformity = rank_uniformity(ranks, N_SAMPLES, jitter, axis=0)
+p_values = stats.kstwo.sf(np.asarray(uniformity.statistic), uniformity.n_cases)
+print("rank-uniformity KS p-value per component:", np.round(p_values, 2))
 
 n_bins = 10
-counts, edges = np.histogram(np.asarray(ranks), bins=n_bins, range=(0, N_SAMPLES + 1))
 expected = N_RUNS_SBC / n_bins
 lo, hi = stats.binom.ppf([0.005, 0.995], N_RUNS_SBC, 1.0 / n_bins)
-chi2 = float(np.sum((counts - expected) ** 2 / expected))
-print(f"rank-histogram chi^2 = {chi2:.1f} on {n_bins - 1} dof (p = {1 - stats.chi2.cdf(chi2, n_bins - 1):.2f})")
-
-fig, ax = plt.subplots(figsize=(7, 3.4))
-ax.bar(edges[:-1], counts, width=np.diff(edges), align="edge", color="tab:blue", alpha=0.7, edgecolor="white")
-ax.axhspan(lo, hi, color="gray", alpha=0.25, label="99 % band for uniform ranks")
-ax.axhline(expected, color="black", linestyle=":")
-ax.set_xlabel(f"rank of the true state among {N_SAMPLES} posterior samples")
-ax.set_ylabel("count")
-ax.set_title("Simulation-based calibration of the Laplace posterior")
-ax.legend()
+fig, axes = plt.subplots(1, 3, figsize=(11, 3.2), sharey=True)
+for d, ax in enumerate(axes):
+    counts, edges = np.histogram(ranks[:, d], bins=n_bins, range=(0, N_SAMPLES + 1))
+    ax.bar(edges[:-1], counts, width=np.diff(edges), align="edge", color="tab:blue", alpha=0.7, edgecolor="white")
+    ax.axhspan(lo, hi, color="gray", alpha=0.25, label="99 % band for uniform ranks")
+    ax.axhline(expected, color="black", linestyle=":")
+    ax.set_xlabel(f"rank of the true $x_{d}$ among {N_SAMPLES} samples")
+    ax.set_title(f"component {d}: KS p = {p_values[d]:.2f}")
+axes[0].set_ylabel("count")
+axes[0].legend(fontsize=8)
 plt.tight_layout()
 plt.show()
 

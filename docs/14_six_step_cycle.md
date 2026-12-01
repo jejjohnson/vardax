@@ -410,7 +410,7 @@ vdx.assert_adjoint_calibrated(
     amortized_map, oracle_map, window.input, key=key_probe_amortized, threshold=0.05
 )
 # today (vardax)
-# rank of x₀ among N_ℰ posterior samples, per simulated run
+# rank of each x₀,ᵈ among its N_ℰ posterior samples, per simulated run
 ranks = vdx.simulation_based_calibration(
     sample_posterior,
     sample_prior,
@@ -419,10 +419,10 @@ ranks = vdx.simulation_based_calibration(
     n_runs=20,
     n_samples=20,
 )
-print(ranks)
+print(ranks.shape, int(ranks.min()), int(ranks.max()))  # (N_runs, D_x)
 ```
 
-All three gates pass, and it prints the ranks `[17 11 18 11 16 19  9 11  0  8 13 18 20 15 12  8  9 11 11 15]`, each in $[0, 20]$.
+All three gates pass, and it prints `(20, 6) 0 20`: one rank per run and component, each in $[0, 20]$.
 
 `amort.as_analysis_step()` returns a `pipekit_cycle.AnalysisStep` with the same interface as Step 2 and Step 4, so operational pipelines swap in the amortized predictor without touching the orchestration.
 
@@ -467,7 +467,7 @@ The validation utilities ship in `vardax._src.utils.validation` and are re-expor
 
 - `assert_adjoint_calibrated(fn_fast, fn_oracle, y, *, key, threshold=0.05, n_probes=10)`: random-vector operator norm probing
 - `assert_posterior_agreement(p_fast, p_oracle, *, tolerance_sigma=1.0)`
-- `simulation_based_calibration(sample_posterior, sample_prior, simulate_obs, *, key, n_runs=200, n_samples=200)`: returns the ranks
+- `simulation_based_calibration(sample_posterior, sample_prior, simulate_obs, *, key, n_runs=200, n_samples=200)`: returns the rank of each state component, shape `(n_runs, n_state)`
 
 `assert_forward_agreement` is not shipped yet; Step 3 computes the forward error inline.
 
