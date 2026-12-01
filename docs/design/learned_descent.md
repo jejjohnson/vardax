@@ -35,7 +35,7 @@ One iteration of learned descent is
 ```
 
 ```math
-x^{(i+1)} = x^{(i)} + \Delta x^{(i)}, \text{ with } c^{(0)} = \mathrm{init}(x^{(0)}).
+x^{(i+1)} = x^{(i)} + \Delta x^{(i)}, \text{ with } c^{(0)} = \mathrm{init\_carry}(x^{(0)}).
 ```
 
 The update is added, as in optax, so the step size lives inside the rule. Today's form x − αΔx is the case g_θ = −α · (today's modulator).
@@ -57,7 +57,7 @@ A learned rule has three parts: the inputs it reads (the gradient, the state, bo
 
 - **Residual start.** With α > 0 and the readout initialised at zero, a learned rule starts as gradient descent and training moves it away. Today's rule starts from a random convolution, so the first iterations take random steps.
 - **Gradient scale.** The cost is a sum of squares over every entry, so ‖g‖ grows with the window size and the number of observations. An optional input g / rms(g) gives the network a scale-free gradient. It is off by default, so today's behaviour is unchanged.
-- **The carry comes from the rule.** `init(x)` returns the carry for a state like x (zeros of the right shape, optax's `init`), so the solver never needs `hidden_dim`.
+- **The carry comes from the rule.** `init_carry(x)` returns the carry for a state like x (zeros of the right shape, or optax's `init`), so the solver never needs `hidden_dim`. It is not called `init` because `init` is the constructor of every geonnax and vardax module (`RecurrentRule.init(...)`).
 - **Adjoints are unchanged.** The unrolled path (`optimistix.RecursiveCheckpointAdjoint`), `KStepAdjoint` and the implicit fixed-point path keep their meaning; they now act on one generic loop instead of one per rank.
 
 ## What it builds on
@@ -72,14 +72,14 @@ Nothing here belongs upstream: the rule and the loop are what vardax owns (`boun
 
 ## API proposal
 
-The protocol gains `init`. One example per call (channels first), and the caller batches with `jax.vmap`, as geonnax layers do.
+The protocol gains `init_carry`. One example per call (channels first), and the caller batches with `jax.vmap`, as geonnax layers do.
 
 ```python
 # Shapes: C state channels (time or variables); *spatial the grid (1 to 3 axes)
 
 # proposed (this page): vardax.GradModulator
 class GradModulator(Protocol):
-    def init(self, x: Float[Array, "C *spatial"]) -> Carry: ...
+    def init_carry(self, x: Float[Array, "C *spatial"]) -> Carry: ...
     def __call__(
         self, grad: Float[Array, "C *spatial"], x: Float[Array, "C *spatial"], carry: Carry
     ) -> tuple[Float[Array, "C *spatial"], Carry]: ...   # (Δx, c′), Δx is added
@@ -127,7 +127,7 @@ What goes, in one step (vardax has no outside users of these names: sesmax, plum
 | Today | After |
 |---|---|
 | `ConvLSTMGradMod1D`, `ConvLSTMGradMod2D` | `RecurrentRule.init(..., cell="lstm")` |
-| `LSTMState1D`, `LSTMState2D` | `geonnax.layers.ConvLSTMState`, from `rule.init(x)` |
+| `LSTMState1D`, `LSTMState2D` | `geonnax.layers.ConvLSTMState`, from `rule.init_carry(x)` |
 | `SolverState1D`, `SolverState2D` | `DescentState` |
 | `solver_step_1d/2d`, `solve_4dvarnet_1d/2d`, `init_solver_state_1d/2d` | `learned_descent` (and its step, `descent_step`) |
 | `one_step_solve_4dvarnet_1d/2d` | `learned_descent(..., adjoint=KStepAdjoint(k))` |
@@ -161,7 +161,7 @@ These examples are proposals; the names they call do not exist yet.
 
 ## Plan
 
-1. `GradModulator.init`, the three rules, `DescentState`, `descent_step` and `learned_descent`, with tests: `GradientDescent` equals hand-written descent; `OptaxRule(optax.sgd(α))` equals `GradientDescent(α)`; `RecurrentRule` with α = 0 and the LSTM matches today's `ConvLSTMGradMod2D` given the same weights (the two input biases summed into one); `jit`, `vmap` and `grad` through the loop.
+1. `GradModulator.init_carry`, the three rules, `DescentState`, `descent_step` and `learned_descent`, with tests: `GradientDescent` equals hand-written descent; `OptaxRule(optax.sgd(α))` equals `GradientDescent(α)`; `RecurrentRule` with α = 0 and the LSTM matches today's `ConvLSTMGradMod2D` given the same weights (the two input biases summed into one); `jit`, `vmap` and `grad` through the loop.
 2. `FourDVarNet1D/2D` on the loop, with the `grad_mod` slot and one cost; remove the rank copies listed above.
 3. Chapter 9 (`09_4dvarnet.md`) and `api/components.md` rewritten around the update rule and the table above.
 
