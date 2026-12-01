@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # Learned descent: one update rule for every inner solver
@@ -167,11 +167,13 @@ These examples are proposals; the names they call do not exist yet.
 
 Step 1 waits for a geonnax release with [geonnax#206](https://github.com/jejjohnson/geonnax/pull/206).
 
-## Open decisions
+## Decisions
 
-1. **One example per call.** The proposal moves batching out of the rules and the loop (geonnax's convention). The alternative keeps the batch axis inside, as today.
-2. **Residual default.** `step_size=0.0` keeps today's model as the default; a positive default would start every new model as gradient descent.
-3. **Scale-free gradient.** Whether `"grad_rms"` should join the default inputs.
+Settled by the maintainer on 1 Dec 2026:
+
+1. **One example per call.** The rules and the loop take one window, channels first, and the caller batches with `jax.vmap`, as geonnax layers do.
+2. **Residual default.** `step_size=0.0`, so the default rule is today's model; a positive step size starts a model as gradient descent.
+3. **Scale-free gradient.** `"grad_rms"` is an opt-in input, off by default.
 
 ## References
 
