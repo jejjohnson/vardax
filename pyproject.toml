@@ -48,6 +48,8 @@ dependencies = [
     "integrix",
     "pipekit-ops",
     "pipekit-cycle",
+    # simulation_based_calibration ranks each component with diagnostix.skill.calibration_ranks.
+    "diagnostix",
 ]
 
 [project.urls]
@@ -268,6 +270,13 @@ integrix = { git = "https://github.com/jejjohnson/integrix", tag = "v0.0.11" }
 # pipekit is pinned by release tag: following its main broke CI when 0.2.0 moved
 # the core into pipekit-ops. All five share one tag: workspace members point at
 # each other at the same commit, so per-package tags give uv conflicting URLs.
+# simulation_based_calibration (jejjohnson/vardax#323). The first diagnostix release with
+# calibration_ranks is not tagged yet, so this is a commit on its main.
+diagnostix = { git = "https://github.com/jejjohnson/diagnostix", rev = "f8b0ef76231af30d155e16194fff73112cb8686c" }
+# diagnostix needs these two, which are not on PyPI either; the tags are its own.
+gridax = { git = "https://github.com/jejjohnson/gridax", subdirectory = "packages/gridax", tag = "gridax-v0.3.4" }
+geophysix = { git = "https://github.com/jejjohnson/geophysix", tag = "v0.0.10" }
+pipekit-array = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-array", tag = "pipekit-array-v0.3.0" }
 pipekit-ops = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-ops", tag = "pipekit-array-v0.3.0" }
 pipekit-cycle = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-cycle", tag = "pipekit-array-v0.3.0" }
 pipekit-jax = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-jax", tag = "pipekit-array-v0.3.0" }
