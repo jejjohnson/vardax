@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.4.0](https://github.com/jejjohnson/vardax/compare/v0.3.10...v0.4.0) (2026-12-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* **validation:** simulation_based_calibration returns Int[Array, "n_runs n_state"], one rank per run and state component, instead of Int[Array, "n_runs"], the rank of the l2 norm of the state.
+
+### Code Refactoring
+
+* **validation:** simulation_based_calibration ranks each component with diagnostix.skill.calibration_ranks ([#324](https://github.com/jejjohnson/vardax/issues/324)) ([eef5a32](https://github.com/jejjohnson/vardax/commit/eef5a3288d602377c455492cc003ae4c533276f2))
+
 ## [0.3.10](https://github.com/jejjohnson/vardax/compare/v0.3.9...v0.3.10) (2026-11-26)
 
 
