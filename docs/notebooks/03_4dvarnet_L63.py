@@ -16,21 +16,23 @@
 # # 03 — 4DVarNet End-to-End on Lorenz-63
 #
 # Demonstrates end-to-end training of `FourDVarNet1D` on simulated
-# Lorenz-63 windows, with train and validation learning curves.
+# Lorenz-63 windows with pipekit-train's `TrainingLoop`, with train and
+# validation learning curves.
 
 # %%
 # (NNX removed in Epic 0 — vardax is now equinox-native)
 import jax
-import jax.numpy as jnp
 import matplotlib.pyplot as plt
+from pipekit_train import ArrayDataset, History, TrainingLoop
+from pipekit_train.backends.equinox import EquinoxModelOp
 
-import vardax
-from vardax import Batch1D, FourDVarNet1D, simulate_lorenz63
+from vardax import FourDVarNet1D, simulate_lorenz63
 from vardax._src.utils.masks import regular_mask
 from vardax._src.utils.noise import add_gaussian_noise
 from vardax._src.utils.patches import extract_patches, trajectory_to_xr_dataset
 from vardax._src.utils.preprocessing import xr_to_batch1d
 from vardax._src.utils.standardize import apply_standardization, compute_scaler_params
+from vardax.adapters.pipekit_train import ReconTask
 
 # %% [markdown]
 # ## Generate training data
@@ -38,7 +40,8 @@ from vardax._src.utils.standardize import apply_standardization, compute_scaler_
 # Lorenz-63 windows from the simulator, split in time before patch
 # extraction (so no window straddles the train/validation boundary), masked
 # every other step, with Gaussian observation noise, and standardised with
-# the training statistics. The training windows are served as mini-batches.
+# the training statistics. Each split becomes a pipekit-train `ArrayDataset`,
+# one row per window, which the loop shuffles into mini-batches.
 
 # %%
 key = jax.random.PRNGKey(0)
@@ -60,18 +63,9 @@ ds_val = apply_standardization(ds_val, variables=["state", "obs"], mean=mean, st
 batch_train = xr_to_batch1d(ds_train, state_var="state", obs_var="obs", mask_var="mask")
 batch_val = xr_to_batch1d(ds_val, state_var="state", obs_var="obs", mask_var="mask")
 
-
-def minibatches(batch, size):
-    n = batch.input.shape[0]
-    return [
-        Batch1D(input=batch.input[i : i + size], mask=batch.mask[i : i + size], target=batch.target[i : i + size])
-        for i in range(0, n, size)
-    ]
-
-
-train_batches = minibatches(batch_train, 8)
-val_batches = minibatches(batch_val, 8)
-print(f"train: {len(train_batches)} batches of {train_batches[0].input.shape}, val: {len(val_batches)} batches")
+train_set = ArrayDataset(batch_train, batch_train.target)
+val_set = ArrayDataset(batch_val, batch_val.target, split="val")
+print(f"train: {len(train_set)} windows of {batch_train.input.shape[1:]}, val: {len(val_set)} windows")
 
 # %% [markdown]
 # ## Define and train model
@@ -86,23 +80,33 @@ model = FourDVarNet1D(
     key=jax.random.PRNGKey(1),
 )
 
-model, train_losses, val_losses = vardax.examples.fit_demo(
-    model,
-    train_batches,
-    lr=1e-3,
-    n_epochs=10,
-    val_batches=val_batches,
-    verbose=True,
-)
+# θ̂ = argmin_θ mean((x̂_θ(y, m) − x)²), by Adam on mini-batches of 8 windows
+BATCH, N_EPOCHS = 8, 10
+steps_per_epoch = len(train_set) // BATCH
+history = History()
+trained, artifact = TrainingLoop(
+    EquinoxModelOp(model),
+    train_set,
+    val_dataset=val_set,
+    task=ReconTask(),
+    optimizer_config={"name": "adam", "lr": 1e-3},
+    max_steps=N_EPOCHS * steps_per_epoch,
+    batch_size=BATCH,
+    eval_every_n_steps=steps_per_epoch,
+    log_every_n_steps=steps_per_epoch,
+    callbacks=(history,),
+).run()
+model = trained.module
+print(f"{artifact.backend_info['final_step']} steps, final validation MSE {artifact.backend_info['final_eval_metrics']['loss']:.4f}")
 
 # %% [markdown]
 # ## Plot learning curves
 
 # %%
 fig, ax = plt.subplots(figsize=(8, 4))
-ax.plot(train_losses, label="Train")
-ax.plot(val_losses, label="Val")
-ax.set_xlabel("Epoch")
+ax.plot(*history.series("loss"), label="Train (per step)", alpha=0.6)
+ax.plot(*history.series("loss", split="eval"), "o-", label="Val (per epoch)")
+ax.set_xlabel("Step")
 ax.set_ylabel("MSE")
 ax.set_title("4DVarNet Learning Curves (L63)")
 ax.legend()

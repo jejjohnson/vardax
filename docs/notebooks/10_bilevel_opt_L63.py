@@ -102,7 +102,8 @@ import equinox as eqx
 import jax
 import jax.numpy as jnp
 import matplotlib.pyplot as plt
-import optax
+from pipekit_train import ArrayDataset, History, TrainingLoop
+from pipekit_train.backends.equinox import EquinoxModelOp
 
 from vardax import (
     BilinAEPrior1D,
@@ -115,6 +116,7 @@ from vardax._src.utils.noise import add_gaussian_noise
 from vardax._src.utils.patches import extract_patches, trajectory_to_xr_dataset
 from vardax._src.utils.preprocessing import xr_to_batch1d
 from vardax._src.utils.standardize import apply_standardization, compute_scaler_params
+from vardax.adapters.pipekit_train import PriorTask
 
 # %% [markdown]
 # ## 1. Lorenz-63 patches
@@ -164,19 +166,17 @@ print(f"train {batch_train.input.shape}, test {batch_test.input.shape}")
 
 # %%
 prior = BilinAEPrior1D(state_dim=N, latent_dim=8, n_time=T, key=jax.random.PRNGKey(10))
-pre_opt = optax.adam(1e-2)
-pre_state = pre_opt.init(eqx.filter(prior, eqx.is_array))
-
-
-@eqx.filter_jit
-def pretrain_step(prior, opt_state, x):
-    loss, grads = eqx.filter_value_and_grad(lambda p: jnp.mean((x - p(x)) ** 2))(prior)
-    updates, opt_state = pre_opt.update(grads, opt_state, prior)
-    return eqx.apply_updates(prior, updates), opt_state, loss
-
-
-for _ in range(300):
-    prior, pre_state, pre_loss = pretrain_step(prior, pre_state, batch_train.target)
+# θ̂_φ = argmin_θ mean((x − φ_θ(x))²) on clean windows, 300 Adam steps on mini-batches of 16
+pretrained, _ = TrainingLoop(
+    EquinoxModelOp(prior),
+    ArrayDataset(batch_train.target, batch_train.target),
+    task=PriorTask(),
+    optimizer_config={"name": "adam", "lr": 1e-2},
+    max_steps=300,
+    batch_size=16,
+).run()
+prior = pretrained.module
+pre_loss = jnp.mean((batch_train.target - prior(batch_train.target)) ** 2)
 print(f"prior reconstruction MSE after pre-training: {float(pre_loss):.4f}")
 
 # %% [markdown]
@@ -246,24 +246,45 @@ print(f"outer loss with fixed weights (0.5, 0.5): {mse_fixed_train:.4f}")
 # is a fair test of generalisation of the learned weights.
 
 # %%
-outer_opt = optax.adam(learning_rate=0.05)
+class Hyper(eqx.Module):
+    """The outer variable: the two log-weights of the cost."""
+
+    log_alpha_obs: jax.Array
+    log_alpha_prior: jax.Array
 
 
-@jax.jit
-def outer_step(hyper, opt_state):
-    loss, grads = jax.value_and_grad(outer_loss)(hyper, batch_train, prior)
-    updates, opt_state = outer_opt.update(grads, opt_state, hyper)
-    return optax.apply_updates(hyper, updates), opt_state, loss
+class OuterTask:
+    """The outer loss through K unrolled inner steps, on every training window at once.
+
+    The prior is held here, outside the trained module, so it stays frozen.
+    """
+
+    def loss_fn(self, hyper, batch, key):
+        windows = jax.tree.map(lambda leaf: leaf[0], batch[0])
+        h = {"log_alpha_obs": hyper.log_alpha_obs, "log_alpha_prior": hyper.log_alpha_prior}
+        loss = outer_loss(h, windows, prior)
+        alpha_obs, alpha_prior = weights(h)
+        return loss, {"loss": loss, "alpha_obs": alpha_obs, "alpha_prior": alpha_prior}
 
 
-hyper = dict(hyper_fixed)
-opt_state = outer_opt.init(hyper)
-hist_alpha, hist_outer = [weights(hyper)], []
-for _ in range(150):
-    hyper, opt_state, loss = outer_step(hyper, opt_state)
-    hist_alpha.append(weights(hyper))
-    hist_outer.append(float(loss))
-hist_alpha = jnp.array(hist_alpha)
+# θ* = argmin_θ outer_loss(θ), 150 full-batch Adam steps on the log-weights
+history = History()
+one_row = lambda tree: jax.tree.map(lambda leaf: leaf[None], tree)  # all windows, one row
+trained, _ = TrainingLoop(
+    EquinoxModelOp(Hyper(**hyper_fixed)),
+    ArrayDataset(one_row(batch_train), one_row(batch_train.target)),
+    task=OuterTask(),
+    optimizer_config={"name": "adam", "lr": 0.05},
+    max_steps=150,
+    batch_size=1,
+    callbacks=(history,),
+).run()
+hyper = {"log_alpha_obs": trained.module.log_alpha_obs, "log_alpha_prior": trained.module.log_alpha_prior}
+hist_outer = history.series("loss")[1]
+hist_alpha = jnp.array(
+    [list(pair) for pair in zip(history.series("alpha_obs")[1], history.series("alpha_prior")[1], strict=True)]
+    + [[float(a) for a in weights(hyper)]]
+)
 
 a_obs, a_prior = weights(hyper)
 print(f"learned weights: alpha_obs={float(a_obs):.3f}, alpha_prior={float(a_prior):.3f}")

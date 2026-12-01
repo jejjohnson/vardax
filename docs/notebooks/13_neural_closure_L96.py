@@ -128,7 +128,8 @@ import jax.numpy as jnp
 import lineax as lx
 import matplotlib.pyplot as plt
 import numpy as np
-import optax
+from pipekit_train import MSE, ArrayDataset, History, TrainingLoop
+from pipekit_train.backends.equinox import EquinoxModelOp
 
 from vardax import Batch1D, DynTrajectory, MaskedIdentity, SoftBoundedForward, StrongFourDVar
 
@@ -239,22 +240,17 @@ def offline_loss(mlp, x, u):
     return jnp.mean((mlp_closure(x, mlp) - u) ** 2)
 
 
-opt_off = optax.adam(3e-3)
-
-
-@eqx.filter_jit
-def offline_step(mlp, opt_state, x, u):
-    loss, grads = eqx.filter_value_and_grad(offline_loss)(mlp, x, u)
-    updates, opt_state = opt_off.update(grads, opt_state, mlp)
-    return eqx.apply_updates(mlp, updates), opt_state, loss
-
-
-mlp_off = mlp_init
-opt_state = opt_off.init(eqx.filter(mlp_off, eqx.is_array))
-keys = jax.random.split(jax.random.PRNGKey(2), 3000)
-for k in keys:
-    idx = jax.random.choice(k, x_pool.shape[0], (4096,))
-    mlp_off, opt_state, loss_off = offline_step(mlp_off, opt_state, x_pool[idx], U_pool[idx])
+# θ̂ = argmin_θ mean((g_θ(x_k) − U_k)²), 3000 Adam steps on mini-batches of 4096 samples
+trained_off, _ = TrainingLoop(
+    EquinoxModelOp(mlp_init),
+    ArrayDataset(x_pool[:, None], U_pool[:, None]),  # one (x_k, U_k) pair per row
+    loss=MSE(),
+    optimizer_config={"name": "adam", "lr": 3e-3},
+    max_steps=3000,
+    batch_size=4096,
+    seed=2,
+).run()
+mlp_off = trained_off.module
 
 resid_poly = U_pool - poly_closure(x_pool)
 resid_mlp = U_pool - mlp_closure(x_pool, mlp_off)
@@ -328,23 +324,29 @@ def online_loss(mlp, windows):
     return jnp.mean(jax.vmap(one)(windows)) / ((TAU + 1) * K)
 
 
-opt_on = optax.adam(3e-3)
+class OnlineTask:
+    """The trajectory misfit of the hybrid model over a batch of resolved windows."""
+
+    def loss_fn(self, mlp, batch, key):
+        windows, _ = batch
+        loss = online_loss(mlp, windows)
+        return loss, {"loss": loss}
 
 
-@eqx.filter_jit
-def online_step(mlp, opt_state, windows):
-    loss, grads = eqx.filter_value_and_grad(online_loss)(mlp, windows)
-    updates, opt_state = opt_on.update(grads, opt_state, mlp)
-    return eqx.apply_updates(mlp, updates), opt_state, loss
-
-
-mlp_on = mlp_init  # from scratch: the trajectories are the only data
-opt_state = opt_on.init(eqx.filter(mlp_on, eqx.is_array))
-hist_online = []
-for k in jax.random.split(jax.random.PRNGKey(4), 400):
-    idx = jax.random.choice(k, windows_train.shape[0], (128,), replace=False)
-    mlp_on, opt_state, loss_on = online_step(mlp_on, opt_state, windows_train[idx])
-    hist_online.append(float(loss_on))
+# θ̂ = argmin_θ trajectory misfit, 400 Adam steps on mini-batches of 128 windows, from scratch
+history_online = History()
+trained_on, _ = TrainingLoop(
+    EquinoxModelOp(mlp_init),  # from scratch: the trajectories are the only data
+    ArrayDataset(windows_train, windows_train),
+    task=OnlineTask(),
+    optimizer_config={"name": "adam", "lr": 3e-3},
+    max_steps=400,
+    batch_size=128,
+    seed=4,
+    callbacks=(history_online,),
+).run()
+mlp_on = trained_on.module
+hist_online = history_online.series("loss")[1]
 
 for name, m in [("no closure", None), ("MLP offline", mlp_off), ("MLP online", mlp_on)]:
     traj_mse = float(jnp.mean(jax.vmap(lambda w: model_none.loss(w, ts_win))(windows_train[:256])) / ((TAU + 1) * K)) if m is None else float(online_loss(m, windows_train[:256]))

@@ -112,7 +112,10 @@ import numpy as np
 import optax
 import optimistix as optx
 from diagnostix.skill import rank_uniformity
+from pipekit_train import ArrayDataset, History, TrainingLoop
+from pipekit_train.backends.equinox import EquinoxModelOp
 from scipy import stats
+from vardax.adapters.pipekit_train import AmortizedNLLTask
 
 from vardax import (
     AmortizedConfig,
@@ -124,7 +127,6 @@ from vardax import (
     Posterior,
     RegressionHead,
     SoftBoundedForward,
-    amortized_train_step,
     assert_adjoint_calibrated,
     assert_posterior_agreement,
     simulate_lorenz63,
@@ -194,15 +196,23 @@ n_params = sum(p.size for p in jax.tree_util.tree_leaves(eqx.filter(model, eqx.i
 print(f"parameters: {n_params}")
 
 N_STEPS, BATCH = 6000, 256
-optimizer = optax.adam(optax.cosine_decay_schedule(1e-3, N_STEPS))
-opt_state = optimizer.init(eqx.filter(model, eqx.is_array))
-losses = []
+
+
+# ν̂ = argmin_ν E[−log q_ν(x | y)], Adam with a cosine-decayed rate on mini-batches of 256 windows
+history = History()
 t0 = time.time()
-for step, k in enumerate(jax.random.split(jax.random.PRNGKey(2), N_STEPS)):
-    k_idx, k_noise = jax.random.split(k)
-    idx = jax.random.choice(k_idx, x_train.shape[0], (BATCH,), replace=False)
-    model, opt_state, loss = amortized_train_step(model, to_batch(x_train[idx], k_noise), optimizer, opt_state)
-    losses.append(float(loss))
+trained, _ = TrainingLoop(
+    EquinoxModelOp(model),
+    ArrayDataset(x_train, x_train),
+    task=AmortizedNLLTask(observe=to_batch),  # fresh y ~ p(y | x) at every step
+    optimizer_config={"name": "adam", "lr": optax.cosine_decay_schedule(1e-3, N_STEPS)},
+    max_steps=N_STEPS,
+    batch_size=BATCH,
+    seed=2,
+    callbacks=(history,),
+).run()
+model = trained.module
+losses = history.series("loss")[1]
 print(f"trained in {time.time() - t0:.0f} s; NLL {losses[0]:.2f} -> {np.mean(losses[-100:]):.2f}")
 
 fig, ax = plt.subplots(figsize=(7, 3))

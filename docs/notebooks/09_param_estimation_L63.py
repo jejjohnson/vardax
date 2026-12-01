@@ -115,8 +115,10 @@ import functools as ft
 
 import jax
 import jax.numpy as jnp
+import equinox as eqx
 import matplotlib.pyplot as plt
-import optax
+from pipekit_train import ArrayDataset, History, TrainingLoop
+from pipekit_train.backends.equinox import EquinoxModelOp
 
 from vardax import Batch1D, DynIncrements, DynTrajectory, strong_variational_cost
 
@@ -246,24 +248,62 @@ def cost_theta(theta, x0, ts, batch):
 
 
 theta_init = jnp.array([8.0, 24.0, 2.0])
-opt = optax.adam(learning_rate=0.1)
 
 
-@jax.jit
-def step_theta(theta, opt_state):
-    loss, grads = jax.value_and_grad(cost_theta)(theta, x0_true, ts, batch)
-    updates, opt_state = opt.update(grads, opt_state, theta)
-    return optax.apply_updates(theta, updates), opt_state, loss
+class Control(eqx.Module):
+    """What a fit estimates: the parameters θ, and in stage 2 the initial states u₀."""
+
+    theta: jax.Array
+    x0: jax.Array | None = None
 
 
-theta = theta_init
-opt_state = opt.init(theta)
-history_theta, history_loss = [theta], []
-for _ in range(300):
-    theta, opt_state, loss = step_theta(theta, opt_state)
-    history_theta.append(theta)
-    history_loss.append(float(loss))
-history_theta = jnp.stack(history_theta)
+def theta_metrics(theta):
+    """θ as named scalars, so `History` keeps its path through the fit."""
+    return {"sigma": theta[0], "rho": theta[1], "beta": theta[2]}
+
+
+class Stage1Task:
+    """U(θ) with u₀ fixed to the truth; the one row of the dataset holds every window."""
+
+    def loss_fn(self, control, batch, key):
+        x0, windows = jax.tree.map(lambda leaf: leaf[0], batch[0])
+        loss = cost_theta(control.theta, x0, ts, windows)
+        return loss, {"loss": loss, **theta_metrics(control.theta)}
+
+
+def fit(control, task, data, *, lr, steps):
+    """Full-batch Adam on ``task`` from ``control``: the dataset has one row, all windows."""
+    history = History()
+    trained, _ = TrainingLoop(
+        EquinoxModelOp(control),
+        data,
+        task=task,
+        optimizer_config={"name": "adam", "lr": lr},
+        max_steps=steps,
+        batch_size=1,
+        callbacks=(history,),
+    ).run()
+    return trained.module, history
+
+
+def theta_path(history, final):
+    """θ before each step, then the fitted θ: shape (steps + 1, 3)."""
+    path = [history.series(name)[1] for name in ("sigma", "rho", "beta")]
+    return jnp.concatenate([jnp.array(path).T, final.theta[None]])
+
+
+def one_row(tree):
+    """Every window of ``tree`` in one dataset row, for a full-batch fit."""
+    return jax.tree.map(lambda leaf: leaf[None], tree)
+
+
+# θ* = argmin_θ U(θ), 300 full-batch Adam steps
+fitted, history_1 = fit(
+    Control(theta=theta_init), Stage1Task(), ArrayDataset(one_row((x0_true, batch)), one_row(x_true)), lr=0.1, steps=300
+)
+theta = fitted.theta
+history_theta = theta_path(history_1, fitted)
+history_loss = history_1.series("loss")[1]
 
 print("theta (init):", theta_init)
 print("theta (fit): ", theta)
@@ -394,25 +434,24 @@ def cost_joint(control, ts, batch, xb):
 
 
 x_b = jnp.nan_to_num(y_obs[:, 0])  # t = 0 is observed in every window
-control = {"x0": x_b, "theta": theta_init}
-opt_joint = optax.adam(learning_rate=0.05)
+class JointTask:
+    """U(u₀, θ) with a background on u₀; logs θ and the RMSE of u₀ against the truth."""
+
+    def loss_fn(self, control, batch, key):
+        windows, x0_ref = jax.tree.map(lambda leaf: leaf[0], batch)
+        loss = cost_joint({"x0": control.x0, "theta": control.theta}, ts, windows, x_b)
+        x0_rmse = jnp.sqrt(jnp.mean((control.x0 - x0_ref) ** 2))
+        return loss, {"loss": loss, "x0_rmse": x0_rmse, **theta_metrics(control.theta)}
 
 
-@jax.jit
-def step_joint(control, opt_state):
-    loss, grads = jax.value_and_grad(cost_joint)(control, ts, batch, x_b)
-    updates, opt_state = opt_joint.update(grads, opt_state, control)
-    return optax.apply_updates(control, updates), opt_state, loss
-
-
-opt_state = opt_joint.init(control)
-hist_theta_joint, hist_x0_err, hist_loss_joint = [control["theta"]], [], []
-for _ in range(500):
-    control, opt_state, loss = step_joint(control, opt_state)
-    hist_theta_joint.append(control["theta"])
-    hist_x0_err.append(float(jnp.sqrt(jnp.mean((control["x0"] - x0_true) ** 2))))
-    hist_loss_joint.append(float(loss))
-hist_theta_joint = jnp.stack(hist_theta_joint)
+# (u₀*, θ*) = argmin U(u₀, θ), 500 full-batch Adam steps from the background and θ_init
+fitted_joint, history_2 = fit(
+    Control(theta=theta_init, x0=x_b), JointTask(), ArrayDataset(one_row(batch), one_row(x0_true)), lr=0.05, steps=500
+)
+control = {"x0": fitted_joint.x0, "theta": fitted_joint.theta}
+hist_theta_joint = theta_path(history_2, fitted_joint)
+hist_x0_err = history_2.series("x0_rmse")[1] + [float(jnp.sqrt(jnp.mean((fitted_joint.x0 - x0_true) ** 2)))]
+hist_loss_joint = history_2.series("loss")[1]
 
 x0_rmse_bg = float(jnp.sqrt(jnp.mean((x_b - x0_true) ** 2)))
 print("theta (fit): ", control["theta"])
@@ -513,25 +552,24 @@ def cost_increments(theta, x_traj, ts):
     return jax.vmap(lambda x_b: inc_prior.loss(x_b, ts, params=theta))(x_traj).sum()
 
 
-opt_inc = optax.adam(learning_rate=0.1)
+class IncrementTask:
+    """The one-step increment cost of θ on dense trajectories, all in one row."""
 
-
-@jax.jit
-def step_inc(theta, opt_state, x_traj):
-    loss, grads = jax.value_and_grad(cost_increments)(theta, x_traj, ts)
-    updates, opt_state = opt_inc.update(grads, opt_state, theta)
-    return optax.apply_updates(theta, updates), opt_state, loss
+    def loss_fn(self, control, batch, key):
+        x_traj = batch[0][0]
+        loss = cost_increments(control.theta, x_traj, ts)
+        return loss, {"loss": loss}
 
 
 noise_levels = [0.0, 0.1, 0.3, 1.0]
 theta_by_noise = []
 for level in noise_levels:
     x_dense = x_true + level * jax.random.normal(k_noise, x_true.shape)
-    theta_inc, opt_state = theta_init, opt_inc.init(theta_init)
-    for _ in range(300):
-        theta_inc, opt_state, _ = step_inc(theta_inc, opt_state, x_dense)
-    theta_by_noise.append(theta_inc)
-    print(f"noise sigma={level:.1f}: theta={theta_inc}")
+    fitted_inc, _ = fit(
+        Control(theta=theta_init), IncrementTask(), ArrayDataset(one_row(x_dense), one_row(x_dense)), lr=0.1, steps=300
+    )
+    theta_by_noise.append(fitted_inc.theta)
+    print(f"noise sigma={level:.1f}: theta={fitted_inc.theta}")
 theta_by_noise = jnp.stack(theta_by_noise)
 print(f"true:            theta={THETA_TRUE}")
 

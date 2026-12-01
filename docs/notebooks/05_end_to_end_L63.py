@@ -35,8 +35,11 @@ import jax
 import jax.numpy as jnp
 import matplotlib.pyplot as plt
 
-import vardax
-from vardax import Batch1D, FourDVarNet1D
+from pipekit_train import ArrayDataset, History, TrainingLoop
+from pipekit_train.backends.equinox import EquinoxModelOp
+
+from vardax import FourDVarNet1D
+from vardax.adapters.pipekit_train import ReconTask
 from vardax._src.utils.dynamical_systems import simulate_lorenz63
 from vardax._src.utils.patches import trajectory_to_xr_dataset, extract_patches
 from vardax._src.utils.masks import regular_mask
@@ -157,26 +160,41 @@ model = FourDVarNet1D(
     key=jax.random.PRNGKey(1),
 )
 
-model, train_losses, _ = vardax.examples.fit_demo(
-    model,
-    [batch_train],
-    n_epochs=5,
-    lr=1e-3,
-    verbose=True,
-)
-print("Final train loss:", train_losses[-1])
+# θ̂ = argmin_θ mean((x̂_θ(y, m) − x)²), 500 Adam steps on mini-batches of 16 windows
+history = History()
+trained, _ = TrainingLoop(
+    EquinoxModelOp(model),
+    ArrayDataset(batch_train, batch_train.target),
+    task=ReconTask(),
+    optimizer_config={"name": "adam", "lr": 1e-3},
+    max_steps=500,
+    batch_size=16,
+    callbacks=(history,),
+).run()
+model = trained.module
+train_losses = history.series("loss")[1]
+print(f"final train loss {train_losses[-1]:.4f}")
+
+fig, ax = plt.subplots(figsize=(8, 3))
+ax.semilogy(*history.series("loss"))
+ax.set_xlabel("Step")
+ax.set_ylabel("Train MSE")
+ax.set_title("4DVarNet L63 training")
+plt.tight_layout()
+plt.show()
 
 # %% [markdown]
 # ## 9. Evaluate and Visualize Reconstruction
 
 # %%
 recon = model(batch_test)
+gap = 1 - batch_test.mask  # the unobserved steps
+print(f"test MSE {float(jnp.mean((recon - batch_test.target) ** 2)):.4f}, on the gaps {float(jnp.sum(gap * (recon - batch_test.target) ** 2) / jnp.sum(gap)):.4f}")
 
 target_np = jnp.array(batch_test.target)
 input_np = jnp.array(batch_test.input)
 recon_np = jnp.array(recon)
 
-fig, axes = plot_reconstruction_comparison(target_np, input_np, recon_np, sample_idx=0)
+fig, axes = plot_reconstruction_comparison(target_np, input_np, recon_np, mask=batch_test.mask, sample_idx=0)
 plt.suptitle("4DVarNet L63 Reconstruction")
-plt.tight_layout()
 plt.show()

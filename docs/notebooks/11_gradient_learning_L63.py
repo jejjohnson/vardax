@@ -90,7 +90,8 @@ import equinox as eqx
 import jax
 import jax.numpy as jnp
 import matplotlib.pyplot as plt
-import optax
+from pipekit_train import ArrayDataset, History, TrainingLoop
+from pipekit_train.backends.equinox import EquinoxModelOp
 
 from vardax import (
     BilinAEPrior1D,
@@ -105,6 +106,7 @@ from vardax._src.utils.noise import add_gaussian_noise
 from vardax._src.utils.patches import extract_patches, trajectory_to_xr_dataset
 from vardax._src.utils.preprocessing import xr_to_batch1d
 from vardax._src.utils.standardize import apply_standardization, compute_scaler_params
+from vardax.adapters.pipekit_train import PriorTask
 
 # %% [markdown]
 # ## 1. Lorenz-63 patches and a frozen prior
@@ -148,19 +150,17 @@ print(f"train {batch_train.input.shape}, test {batch_test.input.shape}")
 
 # %%
 prior = BilinAEPrior1D(state_dim=N, latent_dim=8, n_time=T, key=jax.random.PRNGKey(10))
-pre_opt = optax.adam(1e-2)
-pre_state = pre_opt.init(eqx.filter(prior, eqx.is_array))
-
-
-@eqx.filter_jit
-def pretrain_step(prior, opt_state, x):
-    loss, grads = eqx.filter_value_and_grad(lambda p: jnp.mean((x - p(x)) ** 2))(prior)
-    updates, opt_state = pre_opt.update(grads, opt_state, prior)
-    return eqx.apply_updates(prior, updates), opt_state, loss
-
-
-for _ in range(300):
-    prior, pre_state, pre_loss = pretrain_step(prior, pre_state, batch_train.target)
+# θ̂_φ = argmin_θ mean((x − φ_θ(x))²) on clean windows, 300 Adam steps on mini-batches of 16
+pretrained, _ = TrainingLoop(
+    EquinoxModelOp(prior),
+    ArrayDataset(batch_train.target, batch_train.target),
+    task=PriorTask(),
+    optimizer_config={"name": "adam", "lr": 1e-2},
+    max_steps=300,
+    batch_size=16,
+).run()
+prior = pretrained.module
+pre_loss = jnp.mean((batch_train.target - prior(batch_train.target)) ** 2)
 print(f"prior reconstruction MSE after pre-training: {float(pre_loss):.4f}")
 
 # From here on `prior` is a closed-over constant: nothing below differentiates
@@ -257,25 +257,31 @@ def make_grad_mod(seed):
     return RecurrentRule.init(T, HIDDEN, 1, key=jax.random.PRNGKey(seed))
 
 
+class GradModTask:
+    """The MSE after ``n_steps`` of learned descent, on a batch of windows."""
+
+    def __init__(self, n_steps):
+        self.n_steps = n_steps
+
+    def loss_fn(self, grad_mod, batch, key):
+        windows, _ = batch
+        loss = mse(solve(grad_mod, windows, self.n_steps), windows)
+        return loss, {"loss": loss}
+
+
 def train_grad_mod(grad_mod, batch, n_steps, n_iters=300, lr=3e-3):
-    opt = optax.adam(lr)
-    opt_state = opt.init(eqx.filter(grad_mod, eqx.is_array))
-
-    def loss_fn(gm):
-        x = solve(gm, batch, n_steps)
-        return mse(x, batch)
-
-    @eqx.filter_jit
-    def step(gm, opt_state):
-        loss, grads = eqx.filter_value_and_grad(loss_fn)(gm)
-        updates, opt_state = opt.update(grads, opt_state, gm)
-        return eqx.apply_updates(gm, updates), opt_state, loss
-
-    history = []
-    for _ in range(n_iters):
-        grad_mod, opt_state, loss = step(grad_mod, opt_state)
-        history.append(float(loss))
-    return grad_mod, history
+    """θ̂ = argmin_θ MSE(x⁽ᴷ⁾_θ, x), full-batch Adam; returns the rule and its loss per step."""
+    history = History()
+    trained, _ = TrainingLoop(
+        EquinoxModelOp(grad_mod),
+        ArrayDataset(batch, batch.target),
+        task=GradModTask(n_steps),
+        optimizer_config={"name": "adam", "lr": lr},
+        max_steps=n_iters,
+        batch_size=batch.input.shape[0],
+        callbacks=(history,),
+    ).run()
+    return trained.module, history.series("loss")[1]
 
 
 grad_mod, train_hist = train_grad_mod(make_grad_mod(1), batch_train, n_steps=K)
