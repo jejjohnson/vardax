@@ -177,7 +177,7 @@ inference.
 1. **Read.** georeader reads the AltiKa or SARAL along-track sea-surface height.
 2. **Grid.** The tracks become a `coordax.Dataset` over latitude, longitude and time.
 3. **Batch.** `build_batch` turns it into a `Batch2D` of input, mask and, for training, target.
-4. **Reconstruct.** A `FourDVarNet2D` with a `BilinAEPrior2D` prior, a `MaskedIdentity` observation operator and a `ConvLSTMGradMod2D` modulator reconstructs the field, `model(batch)`.
+4. **Reconstruct.** A `FourDVarNet2D` with a `BilinAEPrior2D` prior, a `MaskedIdentity` observation operator and a ConvLSTM `RecurrentRule` update rule reconstructs the field, `model(batch)`.
 5. **Posterior.** A posterior adapter gives the uncertainty, as in step 5 of the sketch below.
 
 ### Sketch
@@ -197,13 +197,13 @@ import vardax as vdx
 
 # (1) Build model
 # proposed (D14; ships today as vdx.FourDVarNet2D(n_time, height, width, ..., key))
-# x⁽ⁱ⁺¹⁾ = x⁽ⁱ⁾ − g_mod(∇ₓ𝒥(x⁽ⁱ⁾), c⁽ⁱ⁾), i = 0 … N_iter − 1
+# x⁽ⁱ⁺¹⁾ = x⁽ⁱ⁾ + Δx⁽ⁱ⁾, with (Δx⁽ⁱ⁾, c⁽ⁱ⁺¹⁾) = g_mod(∇ₓ𝒥(x⁽ⁱ⁾), x⁽ⁱ⁾, c⁽ⁱ⁾), i = 0 … N_iter − 1
 model = vdx.FourDVarNet(
     # today* (vardax; also takes key)
     prior=vdx.BilinAEPrior2D(latent_dim=128, n_time=10, height=128, width=128),
     obs_op=vdx.MaskedIdentity(),
-    # today* (vardax; also takes key)
-    grad_mod=vdx.ConvLSTMGradMod2D(state_channels=10, hidden_dim=64),
+    # today (vardax; the update rule g_mod, a ConvLSTM that acts on one window)
+    grad_mod=vdx.RecurrentRule.init(state_channels=10, hidden_channels=64, num_spatial_dims=2, key=key),
     # proposed (D4)
     config=vdx.SolverConfig(n_steps=15, alpha=0.2),
     # O(1) memory training

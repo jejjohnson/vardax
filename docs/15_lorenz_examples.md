@@ -268,7 +268,7 @@ for start in range(0, 32, 8):
     train_batches.append(train_batch)
 
 # today (vardax)
-# builds a BilinAEPrior1D prior and a ConvLSTMGradMod1D modulator
+# builds a BilinAEPrior1D prior and a ConvLSTM RecurrentRule
 net = vdx.FourDVarNet1D(
     state_dim=3,
     n_time=20,

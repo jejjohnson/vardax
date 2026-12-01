@@ -25,12 +25,12 @@ from vardax import (
     AmortizedPosterior,
     AnalysisStep,
     BilinAEPrior1D,
-    ConvLSTMGradMod1D,
     CostFunction,
     FourDVarNet1D,
     GradModulator,
     IdentityObsEncoder,
     Prior,
+    RecurrentRule,
     RegressionHead,
 )
 
@@ -56,8 +56,8 @@ class TestPriorProtocol:
 
 
 class TestGradModulatorProtocol:
-    def test_conv_lstm_satisfies_grad_modulator(self, rng):
-        grad_mod = ConvLSTMGradMod1D(state_channels=3, hidden_dim=4, key=rng)
+    def test_recurrent_rule_satisfies_grad_modulator(self, rng):
+        grad_mod = RecurrentRule.init(3, 4, 1, key=rng)
         assert isinstance(grad_mod, GradModulator)
 
 

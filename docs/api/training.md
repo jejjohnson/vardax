@@ -6,15 +6,15 @@ quality. The adjoint strategies here make that choice explicit and
 swappable — see [Adjoint Methods](https://jejjohnson.github.io/vardax/adjoint-methods/) in the
 Mathematical Reference for the trade-offs. Around them sit the loss
 functions and train/eval steps for [4DVarNet](models.md) and the
-[amortized posteriors](amortized.md), and the ConvLSTM gradient modulators
-that 4DVarNet learns in place of a hand-tuned inner optimiser.
+[amortized posteriors](amortized.md), and the update rules of learned descent
+that 4DVarNet trains in place of a hand-tuned inner optimiser.
 
 ## Adjoint strategies
 
 Implementations of `vardax.adjoints` (Decision D15): full
 backpropagation with checkpointed memory (`RecursiveCheckpointAdjoint`),
-truncated one-step gradients (`OneStepAdjoint`, pairing with the
-`one_step_solve_*` [solver functions](costs_priors.md)), and
+truncated one-step gradients (`OneStepAdjoint`, accepted by
+[`learned_descent`](costs_priors.md)), and
 implicit differentiation at a fixed point (`ImplicitAdjoint`, pairing with
 `solve_4dvarnet_1d_fixedpoint`). All three are also accessible via the
 `vardax.adjoints` submodule namespace. Use
@@ -45,18 +45,15 @@ Vaiter, NeurIPS 2023):
       show_root_toc_entry: false
       members: [KStepAdjoint, OneStepAdjoint, to_optimistix_adjoint]
 
-## Gradient modulators
+## Update rules
 
-The learned components of 4DVarNet: ConvLSTM cells that map the raw
-variational-cost gradient to a descent update, satisfying the
-[`GradModulator`](protocols.md) Protocol. Their recurrent state is carried
-in the [`LSTMState1D` / `LSTMState2D`](protocols.md) containers.
+The inner solver of 4DVarNet is learned descent, $(\Delta\vect{x}, \vect{c}') = g_\theta(\nabla_{\vect{x}} \mathcal{J}, \vect{x}, \vect{c})$ followed by $\vect{x} \leftarrow \vect{x} + \Delta\vect{x}$, and every rule satisfies the [`GradModulator`](protocols.md) Protocol: `GradientDescent` is the classical step, `OptaxRule` runs any optax optimiser as a baseline in the same loop, and `RecurrentRule` is the learned rule on a geonnax ConvLSTM or ConvGRU cell, for fields with 1 to 3 spatial axes. Each rule builds its own carry with `init_carry`.
 
 ::: vardax
     options:
       show_root_heading: false
       show_root_toc_entry: false
-      members: [ConvLSTMGradMod1D, ConvLSTMGradMod2D]
+      members: [GradientDescent, OptaxRule, RecurrentRule]
 
 ## Losses & steps
 

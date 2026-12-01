@@ -445,7 +445,7 @@ class FourDVarNet(eqx.Module):
 
     def __call__(self, batch: Batch) -> Float[Array, "B T N"]:
         """Training interface: batch → x_reconstructed."""
-        # x⁽ⁱ⁺¹⁾ = x⁽ⁱ⁾ − g_mod(∇ₓ𝒥(x⁽ⁱ⁾), c⁽ⁱ⁾)
+        # x⁽ⁱ⁺¹⁾ = x⁽ⁱ⁾ + Δx⁽ⁱ⁾, (Δx⁽ⁱ⁾, c⁽ⁱ⁺¹⁾) = g_mod(∇ₓ𝒥(x⁽ⁱ⁾), x⁽ⁱ⁾, c⁽ⁱ⁾)
         ...
 
     def as_analysis_step(self) -> pc.AnalysisStep: ...

@@ -181,12 +181,13 @@ assert isinstance(fusion_as_op, pc.ObservationOperator)
 
 ---
 
-## Implementing `GradModulator` — ConvLSTM (FourDVarNet only)
+## Implementing `GradModulator` — an update rule (FourDVarNet only)
 
 ```{code-block} python
-:caption: Implements the learned gradient modulator g_mod of the 4DVarNet update [](#eq-4dvarnet-update) as a ConvLSTM.
+:caption: Implements the learned gradient modulator g_mod of the 4DVarNet update [](#eq-4dvarnet-update) as a ConvLSTM update rule.
 :label: code-design-components-grad-mod
 import equinox as eqx
+import jax.numpy as jnp
 import vardax as vdx
 from jaxtyping import Array, Float
 
@@ -197,25 +198,31 @@ Carry = tuple[Float[Array, "G H W"], Float[Array, "G H W"]]
 
 
 # user
-class ConvLSTMGradMod(eqx.Module):
-    """g_mod(∇ₓ𝒥, h) → (update, h′) with a ConvLSTM cell and a projection."""
+class ConvLSTMRule(eqx.Module):
+    """g_mod(∇ₓ𝒥, x, h) → (Δx, h′) with a ConvLSTM cell and a projection."""
 
     conv_lstm: eqx.Module
     output_proj: eqx.nn.Conv2d
 
+    # (c₀ is the zero carry for a state like x)
+    def init_carry(self, x: Float[Array, "C H W"]) -> Carry:
+        zeros = jnp.zeros((self.output_proj.in_channels, *x.shape[1:]))
+        return zeros, zeros
+
     def __call__(
-        self, grad: Float[Array, "C H W"], carry: Carry
+        self, grad: Float[Array, "C H W"], x: Float[Array, "C H W"], carry: Carry
     ) -> tuple[Float[Array, "C H W"], Carry]:
         hidden, cell = carry
         # (h′, c′) = ConvLSTM(∇ₓ𝒥, (h, c))
         hidden, cell = self.conv_lstm(grad, (hidden, cell))
-        # g_mod(∇ₓ𝒥, h) = W h′
+        # Δx = W h′, which the solver adds: x ← x + Δx
         update = self.output_proj(hidden)
         return update, (hidden, cell)
 
 
-# today* (vardax; the shipped protocol is __call__(grad, state, carry))
-assert isinstance(ConvLSTMGradMod(lstm, proj), vdx.GradModulator)
+# today (vardax)
+assert isinstance(ConvLSTMRule(lstm, proj), vdx.GradModulator)
+# the same rule ships ready-made as vdx.RecurrentRule.init(...)
 ```
 
 The grad modulator family is `FourDVarNet`-specific. Classical methods
@@ -431,14 +438,14 @@ import vardax as vdx
 
 # Shapes: K = 15 inner steps
 # Given: enc, dec, lstm, proj, and the page's ConvAEPrior, MaskedIdentity and
-#        ConvLSTMGradMod
+#        ConvLSTMRule
 
 # proposed (D14; ships today as vdx.FourDVarNet1D / vdx.FourDVarNet2D)
-# x⁽ⁱ⁺¹⁾ = x⁽ⁱ⁾ − g_mod(∇ₓ𝒥(x⁽ⁱ⁾), c⁽ⁱ⁾), i = 0 … N_iter − 1
+# x⁽ⁱ⁺¹⁾ = x⁽ⁱ⁾ + Δx⁽ⁱ⁾, with (Δx⁽ⁱ⁾, c⁽ⁱ⁺¹⁾) = g_mod(∇ₓ𝒥(x⁽ⁱ⁾), x⁽ⁱ⁾, c⁽ⁱ⁾), i = 0 … N_iter − 1
 model = vdx.FourDVarNet(
     prior=ConvAEPrior(encoder=enc, decoder=dec),
     obs_op=MaskedIdentity(),
-    grad_mod=ConvLSTMGradMod(lstm, proj),
+    grad_mod=ConvLSTMRule(lstm, proj),
     # proposed (D4)
     config=vdx.SolverConfig(n_steps=15, alpha=0.2),
     # O(1) memory training

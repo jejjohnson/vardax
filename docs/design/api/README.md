@@ -45,7 +45,7 @@ All seven implement `.as_analysis_step()` returning a
 | `Batch2D` | `(B, T, H, W)` | 2D spatiotemporal |
 | `Batch2DMultivar` | `(B, T, C, H, W)` | Multivariate 2D |
 | `Batch3D` | `(B, T, D, H, W)` | Volumetric (planned) |
-| `LSTMState1D` / `2D` | — | ConvLSTM hidden / cell state (FourDVarNet only) |
+| `DescentState` | — | x, carry, step of the learned-descent loop (FourDVarNet only) |
 | `SolverConfig` | — | n_steps, alpha, prior_weight (FourDVarNet) |
 | `IncrementalConfig` | — | n_outer, n_inner, cg_atol, cg_rtol, cvt |
 | `AmortizedConfig` | — | head_type, n_samples, temperature |
@@ -70,7 +70,7 @@ Vardax-specific:
 | Protocol | Method signature |
 |---|---|
 | `Prior` | `__call__(x) → x_prior` |
-| `GradModulator` | `__call__(grad, carry) → (update, new_carry)` (FourDVarNet only) |
+| `GradModulator` | `init_carry(x) → carry`, `__call__(grad, x, carry) → (update, new_carry)`, one window per call (FourDVarNet only) |
 | `CostFunction` | `__call__(x, batch, **kwargs) → scalar` |
 | `PosteriorAdapter` | `__call__(analysis, model, batch) → Posterior` |
 | `Minimiser` | wrapper around `optimistix.AbstractMinimiser` |
@@ -176,11 +176,11 @@ from vardax.costs import (
     threedvar_cost,
 )
 
-# proposed (architecture.md); both names ship today as vdx.<name>
-from vardax.grad_mod import ConvLSTMGradMod1D, ConvLSTMGradMod2D
+# proposed (architecture.md); every name ships today as vdx.<name>
+from vardax.grad_mod import GradientDescent, OptaxRule, RecurrentRule
 
 # proposed (architecture.md); not shipped
-from vardax.grad_mod import IdentityGradMod, MLPGradMod
+from vardax.grad_mod import AttentionGradMod, MLPGradMod
 
 # proposed (architecture.md); every name ships today as vdx.<name>
 from vardax.posterior import (

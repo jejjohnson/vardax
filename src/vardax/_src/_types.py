@@ -8,7 +8,6 @@ compose with ``eqx.filter_jit``, ``eqx.filter_vmap`` and
 from __future__ import annotations
 
 import equinox as eqx
-import jax.numpy as jnp
 from jaxtyping import Array, Bool, Float, Int
 
 
@@ -168,96 +167,3 @@ class PointObsBatch(eqx.Module):
     valid: Bool[Array, "*batch N_obs"]
     time_index: Int[Array, "*batch N_obs"] | None = None
     n_times: int | None = eqx.field(static=True, default=None)
-
-
-class LSTMState1D(eqx.Module):
-    """Hidden state for a 1-D ConvLSTM gradient modulator.
-
-    Attributes:
-        hidden: Hidden state tensor.
-        cell: Cell state tensor.
-
-    Examples:
-        >>> import vardax
-        >>> state = vardax.LSTMState1D.zeros(batch_size=2, hidden_dim=3, seq_len=5)
-        >>> state.hidden.shape, state.cell.shape
-        ((2, 3, 5), (2, 3, 5))
-
-        Both tensors start at zero.
-
-        >>> float(abs(state.hidden).sum() + abs(state.cell).sum())
-        0.0
-    """
-
-    hidden: Float[Array, "B H_dim N"]
-    cell: Float[Array, "B H_dim N"]
-
-    @classmethod
-    def zeros(
-        cls,
-        batch_size: int,
-        hidden_dim: int,
-        seq_len: int,
-    ) -> LSTMState1D:
-        """Create a zero-initialised LSTM state.
-
-        Args:
-            batch_size: Number of samples B.
-            hidden_dim: Hidden channel count.
-            seq_len: Length N of the 1-D axis.
-
-        Returns:
-            A state with zero hidden and cell tensors.
-        """
-        return cls(
-            hidden=jnp.zeros((batch_size, hidden_dim, seq_len)),
-            cell=jnp.zeros((batch_size, hidden_dim, seq_len)),
-        )
-
-
-class LSTMState2D(eqx.Module):
-    """Hidden state for a 2-D ConvLSTM gradient modulator.
-
-    Attributes:
-        hidden: Hidden state tensor.
-        cell: Cell state tensor.
-
-    Examples:
-        >>> import vardax
-        >>> state = vardax.LSTMState2D.zeros(1, 4, height=3, width=2)
-        >>> state.hidden.shape
-        (1, 4, 3, 2)
-
-        It is a pytree with two leaves.
-
-        >>> import jax
-        >>> len(jax.tree_util.tree_leaves(state))
-        2
-    """
-
-    hidden: Float[Array, "B H_dim H W"]
-    cell: Float[Array, "B H_dim H W"]
-
-    @classmethod
-    def zeros(
-        cls,
-        batch_size: int,
-        hidden_dim: int,
-        height: int,
-        width: int,
-    ) -> LSTMState2D:
-        """Create a zero-initialised LSTM state.
-
-        Args:
-            batch_size: Number of samples B.
-            hidden_dim: Hidden channel count.
-            height: Grid height H.
-            width: Grid width W.
-
-        Returns:
-            A state with zero hidden and cell tensors.
-        """
-        return cls(
-            hidden=jnp.zeros((batch_size, hidden_dim, height, width)),
-            cell=jnp.zeros((batch_size, hidden_dim, height, width)),
-        )

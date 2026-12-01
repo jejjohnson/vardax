@@ -32,12 +32,12 @@ prior = vdx.DynamicalPrior(forward=swm, n_steps=10)
 
 # Plug into FourDVarNet
 # proposed (D14; ships today as vdx.FourDVarNet1D / vdx.FourDVarNet2D)
-# x⁽ⁱ⁺¹⁾ = x⁽ⁱ⁾ − g_mod(∇ₓ𝒥(x⁽ⁱ⁾), c⁽ⁱ⁾), with the prior term ‖x − g_ae(x)‖²
+# x⁽ⁱ⁺¹⁾ = x⁽ⁱ⁾ + Δx⁽ⁱ⁾, with (Δx⁽ⁱ⁾, c⁽ⁱ⁺¹⁾) = g_mod(∇ₓ𝒥(x⁽ⁱ⁾), x⁽ⁱ⁾, c⁽ⁱ⁾), with the prior term ‖x − g_ae(x)‖²
 model = vdx.FourDVarNet(
     prior=prior,
     obs_op=vdx.MaskedIdentity(),
-    # today* (vardax; also takes state_channels and key)
-    grad_mod=vdx.ConvLSTMGradMod2D(hidden_dim=64),
+    # today (vardax; the update rule g_mod, a ConvLSTM that acts on one window)
+    grad_mod=vdx.RecurrentRule.init(state_channels=T, hidden_channels=64, num_spatial_dims=2, key=key),
     # proposed (D4)
     config=vdx.SolverConfig(n_steps=15),
 )
