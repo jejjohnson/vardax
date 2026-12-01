@@ -30,7 +30,7 @@ class GradientDescent(eqx.Module):
     With an identity prior, `FourDVarNet` on this rule is gradient descent on the
     variational cost, the baseline a learned rule has to beat.
 
-    Args:
+    Attributes:
         step_size: The step size α; an array makes it a trained parameter.
 
     Examples:
@@ -99,7 +99,7 @@ class OptaxRule(eqx.Module):
     optax's updates are already the step to add, so `optax.sgd(α)` is
     `GradientDescent(α)` and `optax.adam(η)` is Adam on the variational cost.
 
-    Args:
+    Attributes:
         transform: The optax ``GradientTransformation``.
 
     Examples:
@@ -174,7 +174,7 @@ class RecurrentRule(eqx.Module):
     is the ConvLSTM modulator of 4DVarNet (Fablet et al., 2021). With α > 0 the
     readout starts at zero, so the rule starts as gradient descent.
 
-    Args:
+    Attributes:
         cell: The recurrent core, `geonnax.layers.ConvLSTMCell` or `ConvGRUCell`.
         readout: The readout W_out, hidden channels → C.
         step_size: The step size α of the residual term.
