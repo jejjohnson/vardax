@@ -1,328 +1,361 @@
-"""ConvLSTM gradient modulators for FourDVarNet: g_mod: (∇ₓ𝒥, x, c) ↦ (Δx, c′).
+"""Update rules for learned descent: (Δx, c′) = g_θ(∇ₓ𝒥, x, c), then x ← x + Δx.
 
-Implemented in Equinox with channels-first convolutions (`eqx.nn.Conv1d`, `Conv2d`),
-with `jax.vmap` applied over the leading batch axis.
+Every inner solver of `FourDVarNet` is one rule: gradient descent, any optax
+optimiser, or a learned recurrent rule on a ConvLSTM or ConvGRU cell. A rule takes
+one window, channels first, `(C, *spatial)`, builds its own carry with `init_carry`,
+and
+returns the update to add; the caller batches it with `jax.vmap`.
 """
 
 from __future__ import annotations
 
+from typing import Any
+
 import einx
 import equinox as eqx
+import geonnax.layers as gl
 import jax
 import jax.numpy as jnp
 from jaxtyping import Array, Float, PRNGKeyArray
+import optax
 
-from ._types import LSTMState1D, LSTMState2D
+_INPUTS = ("grad", "state", "grad_rms")
 
 
-class ConvLSTMGradMod1D(eqx.Module):
-    """1-D ConvLSTM gradient modulator.
+class GradientDescent(eqx.Module):
+    """Fixed-step gradient descent, the classical inner step of 4DVar.
 
-        g_mod: (∇ₓ𝒥, x, c) ↦ (Δx, c′),   c = (c_hid, c_cell)
-        [a_in; a_forget; a_cand; a_out] = W_in [∇ₓ𝒥; x] + W_hid c_hid
-        c_cell′ = σ(a_forget) ⊙ c_cell + σ(a_in) ⊙ tanh(a_cand)
-        c_hid′ = σ(a_out) ⊙ tanh(c_cell′)
-        Δx = W_out c_hid′
+        Δx = −α ∇ₓ𝒥,   c = ∅
 
-    The carry c holds the LSTM hidden and cell states, σ is the logistic sigmoid, and
-    W_in, W_hid and W_out are convolutions.
-
-    Algorithm:
-        1. Stack the gradient over the state along the channel axis and apply W_in;
-           add W_hid applied to the hidden state.
-        2. Split into the input, forget, candidate and output activations.
-        3. Update the cell state c_cell′ and the hidden state c_hid′.
-        4. Map c_hid′ back to the state channels with W_out.
+    With an identity prior, `FourDVarNet` on this rule is gradient descent on the
+    variational cost, the baseline a learned rule has to beat.
 
     Args:
-        state_channels: Number of channels in the state and gradient (``T``).
-        hidden_dim: Number of hidden channels in the LSTM.
-        kernel_size: 1-D convolution kernel size.
-        key: PRNG key for the convolution weights.
+        step_size: The step size α; an array makes it a trained parameter.
 
     Examples:
-        The update has the shape of the gradient, the carry the shape of the hidden
-        state:
+        One step from the gradient:
+
+        >>> import jax.numpy as jnp
+        >>> import vardax as vdx
+        >>> rule = vdx.GradientDescent(step_size=0.5)
+        >>> update, carry = rule(
+        ...     jnp.ones(3), jnp.zeros(3), rule.init_carry(jnp.zeros(3))
+        ... )
+        >>> update.tolist(), carry is None
+        ([-0.5, -0.5, -0.5], True)
+
+        A learned step size is an array leaf:
+
+        >>> import equinox as eqx
+        >>> learned = vdx.GradientDescent(step_size=jnp.asarray(0.1))
+        >>> len(eqx.filter(learned, eqx.is_array).step_size.shape)
+        0
+
+        It satisfies the [`GradModulator`][vardax.GradModulator] protocol:
+
+        >>> isinstance(rule, vdx.GradModulator)
+        True
+    """
+
+    step_size: float | Array
+
+    def init_carry(self, x: Float[Array, "C ..."]) -> None:
+        """No carry: gradient descent has no memory.
+
+        Args:
+            x: A state like the iterate.
+
+        Returns:
+            ``None``.
+        """
+        return None
+
+    def __call__(
+        self,
+        grad: Float[Array, "C ..."],
+        x: Float[Array, "C ..."],
+        carry: None,
+    ) -> tuple[Float[Array, "C ..."], Any]:
+        """The update Δx = −α ∇ₓ𝒥, and the unchanged carry.
+
+        Args:
+            grad: The cost gradient ∇ₓ𝒥.
+            x: The iterate x (unused).
+            carry: ``None``.
+
+        Returns:
+            ``(Δx, None)``.
+        """
+        # Δx = −α ∇ₓ𝒥
+        return -self.step_size * grad, carry
+
+
+class OptaxRule(eqx.Module):
+    """Any optax optimiser as an update rule, a classical baseline in the same loop.
+
+        (Δx, c′) = update(∇ₓ𝒥, c, x),   c⁽⁰⁾ = init(x⁽⁰⁾)
+
+    optax's updates are already the step to add, so `optax.sgd(α)` is
+    `GradientDescent(α)` and `optax.adam(η)` is Adam on the variational cost.
+
+    Args:
+        transform: The optax ``GradientTransformation``.
+
+    Examples:
+        SGD equals gradient descent:
+
+        >>> import jax.numpy as jnp
+        >>> import optax
+        >>> import vardax as vdx
+        >>> rule = vdx.OptaxRule(optax.sgd(0.5))
+        >>> x = jnp.zeros(3)
+        >>> update, _ = rule(jnp.ones(3), x, rule.init_carry(x))
+        >>> update.tolist()
+        [-0.5, -0.5, -0.5]
+
+        Adam keeps its moments in the carry:
+
+        >>> adam = vdx.OptaxRule(optax.adam(0.1))
+        >>> _, state = adam(jnp.ones(3), x, adam.init_carry(x))
+        >>> type(state[0]).__name__
+        'ScaleByAdamState'
+    """
+
+    transform: optax.GradientTransformation = eqx.field(static=True)
+
+    def init_carry(self, x: Float[Array, "C ..."]) -> Any:
+        """The optimiser state for a state like ``x``, ``transform.init(x)``.
+
+        Args:
+            x: A state like the iterate.
+
+        Returns:
+            The optax state.
+        """
+        return self.transform.init(x)
+
+    def __call__(
+        self,
+        grad: Float[Array, "C ..."],
+        x: Float[Array, "C ..."],
+        carry: Any,
+    ) -> tuple[Float[Array, "C ..."], Any]:
+        """optax's update for the gradient, and the new optimiser state.
+
+        Args:
+            grad: The cost gradient ∇ₓ𝒥.
+            x: The iterate x, passed as optax's ``params``.
+            carry: The optax state.
+
+        Returns:
+            ``(Δx, c′)``.
+        """
+        update, new_carry = self.transform.update(grad, carry, x)
+        # optax types its updates as any pytree; for an array iterate it is an array
+        return jnp.asarray(update), new_carry
+
+
+def _stack(first: Array, second: Array) -> Array:
+    """[a; b], two fields stacked along the channel axis."""
+    return einx.id("a ..., b ... -> (a + b) ...", first, second)
+
+
+class RecurrentRule(eqx.Module):
+    """A learned update rule on a convolutional recurrent cell (ConvLSTM or ConvGRU).
+
+        h′ = cell_θ(φ(∇ₓ𝒥, x), h)
+        Δx = −α ∇ₓ𝒥 − s W_out ∗ h′
+
+    with φ the inputs stacked on the channel axis (∇ₓ𝒥 and x by default, and
+    ∇ₓ𝒥 / rms(∇ₓ𝒥) on request), h the cell's carry, W_out the readout convolution
+    back to the C state channels and s its output scale. The −α ∇ₓ𝒥 term makes a
+    residual rule, a learned correction on top of gradient descent; with α = 0 it
+    is the ConvLSTM modulator of 4DVarNet (Fablet et al., 2021). With α > 0 the
+    readout starts at zero, so the rule starts as gradient descent.
+
+    Args:
+        cell: The recurrent core, `geonnax.layers.ConvLSTMCell` or `ConvGRUCell`.
+        readout: The readout W_out, hidden channels → C.
+        step_size: The step size α of the residual term.
+        output_scale: The scale s of the learned term.
+        inputs: The inputs φ, from ``"grad"``, ``"state"`` and ``"grad_rms"``.
+
+    Examples:
+        A ConvLSTM rule on a 2-D window of 3 time steps:
 
         >>> import jax
         >>> import jax.numpy as jnp
         >>> import vardax as vdx
-        >>> mod = vdx.ConvLSTMGradMod1D(
-        ...     state_channels=3, hidden_dim=5, key=jax.random.PRNGKey(0)
+        >>> rule = vdx.RecurrentRule.init(3, 8, 2, key=jax.random.PRNGKey(0))
+        >>> x = jnp.ones((3, 6, 5))
+        >>> update, carry = rule(x, x, rule.init_carry(x))
+        >>> update.shape, carry.hidden.shape
+        ((3, 6, 5), (8, 6, 5))
+
+        A residual GRU rule starts as gradient descent:
+
+        >>> gru = vdx.RecurrentRule.init(
+        ...     2, 4, 1, key=jax.random.PRNGKey(1), cell="gru", step_size=0.1
         ... )
-        >>> grad = jnp.ones((2, 3, 4))
-        >>> update, lstm = mod(grad, grad, vdx.LSTMState1D.zeros(2, 5, 4))
-        >>> update.shape, lstm.hidden.shape
-        ((2, 3, 4), (2, 5, 4))
-
-        The carry persists across solver steps, so a second call with the returned
-        carry gives a different update:
-
-        >>> update2, _ = mod(grad, grad, lstm)
-        >>> bool(jnp.allclose(update, update2))
-        False
-
-        It conforms to the [`GradModulator`][vardax.GradModulator] protocol:
-
-        >>> isinstance(mod, vdx.GradModulator)
+        >>> grad = jnp.ones((2, 7))
+        >>> update, _ = gru(grad, grad, gru.init_carry(grad))
+        >>> bool(jnp.allclose(update, -0.1 * grad))
         True
+
+        Batched over windows with `vmap`:
+
+        >>> batch = jnp.ones((4, 3, 6, 5))
+        >>> step = lambda g: rule(g, g, rule.init_carry(g))[0]
+        >>> jax.vmap(step)(batch).shape
+        (4, 3, 6, 5)
+
+    References:
+        Fablet, R. et al. (2021), "Learning variational data assimilation models
+        and solvers", JAMES 13(10).
+        Andrychowicz, M. et al. (2016), "Learning to learn by gradient descent by
+        gradient descent", NeurIPS.
     """
 
-    state_channels: int = eqx.field(static=True)
-    hidden_dim: int = eqx.field(static=True)
-    kernel_size: int = eqx.field(static=True)
-    _gates_input_conv: eqx.nn.Conv1d
-    _gates_hidden_conv: eqx.nn.Conv1d
-    _output_conv: eqx.nn.Conv1d
+    cell: gl.ConvLSTMCell | gl.ConvGRUCell
+    readout: eqx.nn.Conv
+    step_size: float = eqx.field(static=True)
+    output_scale: float = eqx.field(static=True)
+    inputs: tuple[str, ...] = eqx.field(static=True)
 
-    def __init__(
-        self,
+    @classmethod
+    def init(
+        cls,
         state_channels: int,
-        hidden_dim: int,
-        kernel_size: int = 3,
+        hidden_channels: int,
+        num_spatial_dims: int,
         *,
         key: PRNGKeyArray,
-    ) -> None:
-        self.state_channels = state_channels
-        self.hidden_dim = hidden_dim
-        self.kernel_size = kernel_size
-        key_input, key_hidden, key_output = jax.random.split(key, 3)
-        # an odd kernel keeps the spatial size
-        padding = kernel_size // 2
-        self._gates_input_conv = eqx.nn.Conv1d(
-            in_channels=2 * state_channels,
-            out_channels=4 * hidden_dim,
-            kernel_size=kernel_size,
-            padding=padding,
-            key=key_input,
-        )
-        self._gates_hidden_conv = eqx.nn.Conv1d(
-            in_channels=hidden_dim,
-            out_channels=4 * hidden_dim,
-            kernel_size=kernel_size,
-            padding=padding,
-            key=key_hidden,
-        )
-        self._output_conv = eqx.nn.Conv1d(
-            in_channels=hidden_dim,
+        cell: str = "lstm",
+        kernel_size: int = 3,
+        step_size: float = 0.0,
+        output_scale: float = 1.0,
+        inputs: tuple[str, ...] = ("grad", "state"),
+        forget_bias: float = 0.0,
+    ) -> RecurrentRule:
+        """Build a recurrent rule with Equinox's convolution init.
+
+        Args:
+            state_channels: The state channels C (time steps or variables).
+            hidden_channels: The hidden channels of the cell.
+            num_spatial_dims: The number of spatial axes, 1 to 3.
+            key: PRNG key for the cell and the readout.
+            cell: ``"lstm"`` or ``"gru"``.
+            kernel_size: The odd kernel side of every convolution.
+            step_size: The step size α of the residual term; with α > 0 the
+                readout starts at zero.
+            output_scale: The scale s of the learned term.
+            inputs: The inputs φ, from ``"grad"``, ``"state"`` and ``"grad_rms"``.
+            forget_bias: The initial forget-gate bias of a ConvLSTM cell; 0 keeps
+                the plain convolution draw.
+
+        Returns:
+            A `RecurrentRule`.
+
+        Raises:
+            ValueError: If ``cell`` is not ``"lstm"`` or ``"gru"``, or ``inputs``
+                is empty, repeats a name or names an unknown input.
+        """
+        if cell not in ("lstm", "gru"):
+            msg = f"cell must be 'lstm' or 'gru', got {cell!r}"
+            raise ValueError(msg)
+        if not inputs or len(set(inputs)) != len(inputs) or set(inputs) - set(_INPUTS):
+            msg = f"inputs must be distinct names from {_INPUTS}, got {inputs}"
+            raise ValueError(msg)
+        cell_key, readout_key = jax.random.split(key)
+        in_channels = len(inputs) * state_channels
+        if cell == "lstm":
+            core = gl.ConvLSTMCell.init(
+                in_channels,
+                hidden_channels,
+                num_spatial_dims,
+                key=cell_key,
+                kernel_size=kernel_size,
+                forget_bias=forget_bias,
+            )
+        else:
+            core = gl.ConvGRUCell.init(
+                in_channels,
+                hidden_channels,
+                num_spatial_dims,
+                key=cell_key,
+                kernel_size=kernel_size,
+            )
+        readout = eqx.nn.Conv(
+            num_spatial_dims=num_spatial_dims,
+            in_channels=hidden_channels,
             out_channels=state_channels,
             kernel_size=kernel_size,
-            padding=padding,
-            key=key_output,
+            padding="SAME",
+            key=readout_key,
         )
+        if step_size > 0.0:
+            # W_out = 0, so the rule starts as gradient descent
+            readout = jax.tree.map(jnp.zeros_like, readout)
+        return cls(
+            cell=core,
+            readout=readout,
+            step_size=step_size,
+            output_scale=output_scale,
+            inputs=tuple(inputs),
+        )
+
+    def init_carry(self, x: Float[Array, "C ..."]) -> Any:
+        """The zero carry of the cell for a state like ``x``."""
+        spatial = x.shape[1:]
+        if isinstance(self.cell, gl.ConvLSTMCell):
+            return gl.ConvLSTMState.zeros(
+                self.cell.hidden_channels, spatial, dtype=x.dtype
+            )
+        return jnp.zeros((self.cell.hidden_channels, *spatial), dtype=x.dtype)
+
+    def _features(
+        self, grad: Float[Array, "C ..."], x: Float[Array, "C ..."]
+    ) -> Float[Array, "D ..."]:
+        """φ(∇ₓ𝒥, x), the inputs stacked on the channel axis."""
+        fields = []
+        for name in self.inputs:
+            if name == "grad":
+                fields.append(grad)
+            elif name == "state":
+                fields.append(x)
+            else:
+                # rms(∇ₓ𝒥) = √(mean(∇ₓ𝒥²)), floored so a zero gradient stays finite
+                mean_square = einx.mean("[...]", grad * grad)
+                rms = jnp.sqrt(jnp.maximum(mean_square, jnp.finfo(grad.dtype).tiny))
+                fields.append(grad / rms)
+        stacked = fields[0]
+        for field in fields[1:]:
+            stacked = _stack(stacked, field)
+        return stacked
 
     def __call__(
         self,
-        grad: Float[Array, "B T N"],
-        state: Float[Array, "B T N"],
-        lstm_state: LSTMState1D,
-    ) -> tuple[Float[Array, "B T N"], LSTMState1D]:
-        """Turn a cost gradient into a state update: (Δx, c′) = g_mod(∇ₓ𝒥, x, c).
+        grad: Float[Array, "C ..."],
+        x: Float[Array, "C ..."],
+        carry: Any,
+    ) -> tuple[Float[Array, "C ..."], Any]:
+        """One step: (Δx, h′) from the gradient, the iterate and the carry.
 
         Args:
-            grad: Variational-cost gradient ∇ₓ𝒥.
-            state: Current state x.
-            lstm_state: Carry c = (c_hid, c_cell) with ``hidden_dim`` channels.
+            grad: The cost gradient ∇ₓ𝒥.
+            x: The iterate x.
+            carry: The cell's carry h (a `ConvLSTMState` or a hidden field).
 
         Returns:
-            The state update Δx and the new carry c′.
+            ``(Δx, h′)``.
         """
-
-        # eqx.nn.Conv1d takes (channels, space), and the arrays already have the
-        # channels second (T for the gradient and state, H for the carry), so only
-        # the batch axis needs a vmap
-        def modulate_sample(
-            grad_sample: Float[Array, "T N"],
-            state_sample: Float[Array, "T N"],
-            hidden_sample: Float[Array, "H N"],
-            cell_sample: Float[Array, "H N"],
-        ) -> tuple[Float[Array, "T N"], Float[Array, "H N"], Float[Array, "H N"]]:
-            # [∇ₓ𝒥; x]
-            stacked_input = einx.id("a n, b n -> (a + b) n", grad_sample, state_sample)
-            # W_in [∇ₓ𝒥; x]
-            input_term = self._gates_input_conv(stacked_input)
-            # W_hid c_hid
-            hidden_term = self._gates_hidden_conv(hidden_sample)
-            # [a_in; a_forget; a_cand; a_out] = W_in [∇ₓ𝒥; x] + W_hid c_hid
-            activations = input_term + hidden_term
-            input_logit, forget_logit, candidate_logit, output_logit = einx.id(
-                "(gate h) n -> gate h n", activations, gate=4
-            )
-            # σ(a_in)
-            input_gate = jax.nn.sigmoid(input_logit)
-            # σ(a_forget)
-            forget_gate = jax.nn.sigmoid(forget_logit)
-            # tanh(a_cand)
-            cell_candidate = jnp.tanh(candidate_logit)
-            # σ(a_out)
-            output_gate = jax.nn.sigmoid(output_logit)
-            # c_cell′ = σ(a_forget) ⊙ c_cell + σ(a_in) ⊙ tanh(a_cand)
-            new_cell = forget_gate * cell_sample + input_gate * cell_candidate
-            # c_hid′ = σ(a_out) ⊙ tanh(c_cell′)
-            new_hidden = output_gate * jnp.tanh(new_cell)
-            # Δx = W_out c_hid′
-            update = self._output_conv(new_hidden)
-            return update, new_hidden, new_cell
-
-        update, new_hidden, new_cell = jax.vmap(modulate_sample)(
-            grad, state, lstm_state.hidden, lstm_state.cell
+        features = self._features(grad, x)
+        # h′ = cell_θ(φ, h)
+        new_carry = self.cell(features, carry)
+        hidden = (
+            new_carry.hidden if isinstance(new_carry, gl.ConvLSTMState) else new_carry
         )
-        return update, LSTMState1D(hidden=new_hidden, cell=new_cell)
-
-
-class ConvLSTMGradMod2D(eqx.Module):
-    """2-D ConvLSTM gradient modulator.
-
-        g_mod: (∇ₓ𝒥, x, c) ↦ (Δx, c′),   c = (c_hid, c_cell)
-        [a_in; a_forget; a_cand; a_out] = W_in [∇ₓ𝒥; x] + W_hid c_hid
-        c_cell′ = σ(a_forget) ⊙ c_cell + σ(a_in) ⊙ tanh(a_cand)
-        c_hid′ = σ(a_out) ⊙ tanh(c_cell′)
-        Δx = W_out c_hid′
-
-    The same recurrence as [`ConvLSTMGradMod1D`][vardax.ConvLSTMGradMod1D], with 2-D
-    convolutions: the carry c holds the LSTM hidden and cell states, σ is the logistic
-    sigmoid, and W_in, W_hid and W_out are convolutions.
-
-    Algorithm:
-        1. Stack the gradient over the state along the channel axis and apply W_in;
-           add W_hid applied to the hidden state.
-        2. Split into the input, forget, candidate and output activations.
-        3. Update the cell state c_cell′ and the hidden state c_hid′.
-        4. Map c_hid′ back to the state channels with W_out.
-
-    Args:
-        state_channels: Number of time channels in the state and gradient.
-        hidden_dim: Number of hidden channels in the LSTM.
-        kernel_size: 2-D convolution kernel size.
-        key: PRNG key for the convolution weights.
-
-    Examples:
-        The update has the shape of the gradient:
-
-        >>> import jax
-        >>> import jax.numpy as jnp
-        >>> import vardax as vdx
-        >>> mod = vdx.ConvLSTMGradMod2D(
-        ...     state_channels=3, hidden_dim=2, key=jax.random.PRNGKey(0)
-        ... )
-        >>> grad = jnp.ones((1, 3, 4, 5))
-        >>> update, lstm = mod(grad, grad, vdx.LSTMState2D.zeros(1, 2, 4, 5))
-        >>> update.shape, lstm.cell.shape
-        ((1, 3, 4, 5), (1, 2, 4, 5))
-
-        A zero gradient and zero state still yield a finite update:
-
-        >>> zeros = jnp.zeros((1, 3, 4, 5))
-        >>> out, _ = mod(zeros, zeros, vdx.LSTMState2D.zeros(1, 2, 4, 5))
-        >>> bool(jnp.all(jnp.isfinite(out)))
-        True
-
-        It conforms to the [`GradModulator`][vardax.GradModulator] protocol:
-
-        >>> isinstance(mod, vdx.GradModulator)
-        True
-    """
-
-    state_channels: int = eqx.field(static=True)
-    hidden_dim: int = eqx.field(static=True)
-    kernel_size: int = eqx.field(static=True)
-    _gates_input_conv: eqx.nn.Conv2d
-    _gates_hidden_conv: eqx.nn.Conv2d
-    _output_conv: eqx.nn.Conv2d
-
-    def __init__(
-        self,
-        state_channels: int,
-        hidden_dim: int,
-        kernel_size: int = 3,
-        *,
-        key: PRNGKeyArray,
-    ) -> None:
-        self.state_channels = state_channels
-        self.hidden_dim = hidden_dim
-        self.kernel_size = kernel_size
-        key_input, key_hidden, key_output = jax.random.split(key, 3)
-        # an odd kernel keeps the spatial size
-        padding = kernel_size // 2
-        self._gates_input_conv = eqx.nn.Conv2d(
-            in_channels=2 * state_channels,
-            out_channels=4 * hidden_dim,
-            kernel_size=kernel_size,
-            padding=padding,
-            key=key_input,
-        )
-        self._gates_hidden_conv = eqx.nn.Conv2d(
-            in_channels=hidden_dim,
-            out_channels=4 * hidden_dim,
-            kernel_size=kernel_size,
-            padding=padding,
-            key=key_hidden,
-        )
-        self._output_conv = eqx.nn.Conv2d(
-            in_channels=hidden_dim,
-            out_channels=state_channels,
-            kernel_size=kernel_size,
-            padding=padding,
-            key=key_output,
-        )
-
-    def __call__(
-        self,
-        grad: Float[Array, "B T H W"],
-        state: Float[Array, "B T H W"],
-        lstm_state: LSTMState2D,
-    ) -> tuple[Float[Array, "B T H W"], LSTMState2D]:
-        """Turn a cost gradient into a state update: (Δx, c′) = g_mod(∇ₓ𝒥, x, c).
-
-        Args:
-            grad: Variational-cost gradient ∇ₓ𝒥.
-            state: Current state x.
-            lstm_state: Carry c = (c_hid, c_cell) with ``hidden_dim`` channels.
-
-        Returns:
-            The state update Δx and the new carry c′.
-        """
-
-        def modulate_sample(
-            grad_sample: Float[Array, "T H W"],
-            state_sample: Float[Array, "T H W"],
-            hidden_sample: Float[Array, "H_dim H W"],
-            cell_sample: Float[Array, "H_dim H W"],
-        ) -> tuple[
-            Float[Array, "T H W"],
-            Float[Array, "H_dim H W"],
-            Float[Array, "H_dim H W"],
-        ]:
-            # [∇ₓ𝒥; x]
-            stacked_input = einx.id(
-                "a h w, b h w -> (a + b) h w", grad_sample, state_sample
-            )
-            # W_in [∇ₓ𝒥; x]
-            input_term = self._gates_input_conv(stacked_input)
-            # W_hid c_hid
-            hidden_term = self._gates_hidden_conv(hidden_sample)
-            # [a_in; a_forget; a_cand; a_out] = W_in [∇ₓ𝒥; x] + W_hid c_hid
-            activations = input_term + hidden_term
-            input_logit, forget_logit, candidate_logit, output_logit = einx.id(
-                "(gate c) h w -> gate c h w", activations, gate=4
-            )
-            # σ(a_in)
-            input_gate = jax.nn.sigmoid(input_logit)
-            # σ(a_forget)
-            forget_gate = jax.nn.sigmoid(forget_logit)
-            # tanh(a_cand)
-            cell_candidate = jnp.tanh(candidate_logit)
-            # σ(a_out)
-            output_gate = jax.nn.sigmoid(output_logit)
-            # c_cell′ = σ(a_forget) ⊙ c_cell + σ(a_in) ⊙ tanh(a_cand)
-            new_cell = forget_gate * cell_sample + input_gate * cell_candidate
-            # c_hid′ = σ(a_out) ⊙ tanh(c_cell′)
-            new_hidden = output_gate * jnp.tanh(new_cell)
-            # Δx = W_out c_hid′
-            update = self._output_conv(new_hidden)
-            return update, new_hidden, new_cell
-
-        update, new_hidden, new_cell = jax.vmap(modulate_sample)(
-            grad, state, lstm_state.hidden, lstm_state.cell
-        )
-        return update, LSTMState2D(hidden=new_hidden, cell=new_cell)
+        # Δx = −α ∇ₓ𝒥 − s W_out ∗ h′
+        learned = self.output_scale * self.readout(hidden)
+        return -self.step_size * grad - learned, new_carry

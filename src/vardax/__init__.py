@@ -18,8 +18,6 @@ from vardax._src._types import (
     Batch1D,
     Batch2D,
     Batch2DMultivar,
-    LSTMState1D,
-    LSTMState2D,
     PointObsBatch,
 )
 from vardax._src.adjoints import (
@@ -61,6 +59,7 @@ from vardax._src.costs import (
     variational_cost_grad,
 )
 from vardax._src.cycle import VarDACycle, VarSmootherCycle
+from vardax._src.descent import DescentState, descent_step, learned_descent
 from vardax._src.errors import (
     ConfigurationError,
     DataError,
@@ -72,10 +71,7 @@ from vardax._src.errors import (
     UnsupportedInputError,
     VardaxError,
 )
-from vardax._src.grad_mod import (
-    ConvLSTMGradMod1D,
-    ConvLSTMGradMod2D,
-)
+from vardax._src.grad_mod import GradientDescent, OptaxRule, RecurrentRule
 from vardax._src.minimisers import (
     MinimiseResult,
     OptaxMinimiser,
@@ -153,18 +149,8 @@ from vardax._src.protocols import (
     TemporalPrior,
 )
 from vardax._src.solver import (
-    SolverState1D,
-    SolverState2D,
     fp_solver_step_1d,
-    init_solver_state_1d,
-    init_solver_state_2d,
-    one_step_solve_4dvarnet_1d,
-    one_step_solve_4dvarnet_2d,
-    solve_4dvarnet_1d,
     solve_4dvarnet_1d_fixedpoint,
-    solve_4dvarnet_2d,
-    solver_step_1d,
-    solver_step_2d,
 )
 from vardax._src.training import (
     amortized_nll_loss_fn,
@@ -196,10 +182,14 @@ from vardax._src.utils.viz import (
 __all__ = [
     # Types
     "Batch1D",
+    "DescentState",
+    "GradientDescent",
+    "OptaxRule",
+    "RecurrentRule",
+    "descent_step",
+    "learned_descent",
     "Batch2D",
     "Batch2DMultivar",
-    "LSTMState1D",
-    "LSTMState2D",
     "PointObsBatch",
     # Protocols (pipekit-cycle + vardax-specific)
     "AnalysisStep",
@@ -269,8 +259,6 @@ __all__ = [
     "L96Prior",
     "MLPAEPrior1D",
     # Gradient modulators
-    "ConvLSTMGradMod1D",
-    "ConvLSTMGradMod2D",
     # Adjoints
     "ImplicitAdjoint",
     "KStepAdjoint",
@@ -282,18 +270,8 @@ __all__ = [
     "OptaxMinimiser",
     "OptimistixMinimiser",
     # Solver
-    "SolverState1D",
-    "SolverState2D",
     "fp_solver_step_1d",
-    "init_solver_state_1d",
-    "init_solver_state_2d",
-    "one_step_solve_4dvarnet_1d",
-    "one_step_solve_4dvarnet_2d",
-    "solve_4dvarnet_1d",
     "solve_4dvarnet_1d_fixedpoint",
-    "solve_4dvarnet_2d",
-    "solver_step_1d",
-    "solver_step_2d",
     # Model
     "FourDVarNet1D",
     "FourDVarNet2D",

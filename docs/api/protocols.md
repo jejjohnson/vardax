@@ -40,11 +40,10 @@ touching the model classes.
 ## Batch & state types
 
 The typed carriers that flow through the solvers and training loops:
-1D and 2D (single- and multi-variable) observation batches, and the
-recurrent-state containers of the ConvLSTM gradient modulators.
+1D and 2D (single- and multi-variable) observation batches and point observations. The carry of a learned update rule comes from the rule itself (`init_carry`).
 
 ::: vardax
     options:
       show_root_heading: false
       show_root_toc_entry: false
-      members: [Batch1D, Batch2D, Batch2DMultivar, PointObsBatch, LSTMState1D, LSTMState2D]
+      members: [Batch1D, Batch2D, Batch2DMultivar, PointObsBatch]

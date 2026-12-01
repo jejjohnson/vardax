@@ -118,15 +118,18 @@ class Prior(Protocol):
     def __call__(self, x: Float[Array, " N"]) -> Float[Array, " N"]: ...
 
 
-# today* (vardax); ships as __call__(grad, state, carry)
+# today (vardax)
 @runtime_checkable
 class GradModulator(Protocol):
-    """g_mod: (gradient, carry) → (update, new_carry). FourDVarNet only."""
+    """g_mod: (gradient, state, carry) → (update, new_carry); one window per call, the update is added."""
 
-    # (∇𝒥, c) ↦ (g_mod(∇𝒥, c), c′)
+    # x ↦ c₀
+    def init_carry(self, x: Float[Array, "C *spatial"]) -> Any: ...
+
+    # (∇𝒥, x, c) ↦ (Δx, c′), with x ← x + Δx
     def __call__(
-        self, grad: Float[Array, " N"], carry: Any
-    ) -> tuple[Float[Array, " N"], Any]: ...
+        self, grad: Float[Array, "C *spatial"], x: Float[Array, "C *spatial"], carry: Any
+    ) -> tuple[Float[Array, "C *spatial"], Any]: ...
 
 
 # today (vardax)
@@ -178,7 +181,7 @@ class SolverConfig(eqx.Module):
     """Config for FourDVarNet inner loop."""
 
     n_steps: int = eqx.field(static=True)
-    # α, the step size of x⁽ⁱ⁺¹⁾ = x⁽ⁱ⁾ − α g_mod(∇𝒥, c⁽ⁱ⁾)
+    # α, the output scale of the default rule, Δx = −α W_out ∗ h′
     alpha: float = 0.2
     prior_weight: float = 1.0
     # No grad_mode enum; adjoints come from the minimiser_adjoint slot.
@@ -353,7 +356,7 @@ class FourDVarNet(eqx.Module):
     # today (diffrax)
     forward_adjoint: dfx.AbstractAdjoint = dfx.RecursiveCheckpointAdjoint()
 
-    # x⁽ⁱ⁺¹⁾ = x⁽ⁱ⁾ − g_mod(∇𝒥, c⁽ⁱ⁾), unrolled
+    # x⁽ⁱ⁺¹⁾ = x⁽ⁱ⁾ + Δx⁽ⁱ⁾, with (Δx⁽ⁱ⁾, c⁽ⁱ⁺¹⁾) = g_mod(∇𝒥, x⁽ⁱ⁾, c⁽ⁱ⁾), unrolled
     def __call__(self, batch: Batch) -> Float[Array, " N"]: ...
     def as_analysis_step(self) -> AnalysisStep: ...
 
@@ -461,10 +464,9 @@ vardax/
 │   │   ├── dynamical.py               # DynamicalPrior — wraps any ForwardModel
 │   │   └── diffusion.py               # score-based prior (planned)
 │   ├── grad_mod/
-│   │   ├── conv_lstm.py               # ConvLSTMGradMod1D/2D
-│   │   ├── mlp.py                     # MLPGradMod
-│   │   ├── attention.py               # AttentionGradMod (planned)
-│   │   └── identity.py                # IdentityGradMod (= classical 4DVar baseline)
+│   │   ├── rules.py                   # GradientDescent (= classical 4DVar baseline), OptaxRule, RecurrentRule
+│   │   ├── mlp.py                     # MLPGradMod (planned update rule)
+│   │   └── attention.py               # AttentionGradMod (planned update rule)
 │   ├── minimisers/
 │   │   └── adapters.py                # optimistix.AbstractMinimiser wrappers
 │   ├── adjoints/

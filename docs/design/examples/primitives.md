@@ -255,7 +255,7 @@ solver_adjoint = vdx.adjoints.OneStepAdjoint()
 solver_adjoint = optx.ImplicitAdjoint()
 
 # proposed (D14; ships today as vdx.FourDVarNet1D / vdx.FourDVarNet2D)
-# x⁽ⁱ⁺¹⁾ = x⁽ⁱ⁾ − g_mod(∇ₓ𝒥(x⁽ⁱ⁾), c⁽ⁱ⁾), i = 0 … N_iter − 1
+# x⁽ⁱ⁺¹⁾ = x⁽ⁱ⁾ + Δx⁽ⁱ⁾, (Δx⁽ⁱ⁾, c⁽ⁱ⁺¹⁾) = g_mod(∇ₓ𝒥(x⁽ⁱ⁾), x⁽ⁱ⁾, c⁽ⁱ⁾), i = 0 … N_iter − 1
 model = vdx.FourDVarNet(
     prior=ae_prior,
     obs_op=obs_op,

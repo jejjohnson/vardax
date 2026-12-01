@@ -63,14 +63,16 @@ class Prior(Protocol):
     def __call__(self, x: Float[Array, " N"]) -> Float[Array, " N"]: ...
 
 
-# today* (vardax): shipped __call__ is (grad, state, carry)
+# today (vardax)
 @runtime_checkable
 class GradModulator(Protocol):
-    """g_mod: (gradient, carry) → (update, new_carry). FourDVarNet only."""
+    """g_mod: (gradient, state, carry) → (update, new_carry); one window per call, the update is added."""
+
+    def init_carry(self, x: Float[Array, "C *spatial"]) -> Any: ...
 
     def __call__(
-        self, grad: Float[Array, " N"], carry: Any
-    ) -> tuple[Float[Array, " N"], Any]: ...
+        self, grad: Float[Array, "C *spatial"], x: Float[Array, "C *spatial"], carry: Any
+    ) -> tuple[Float[Array, "C *spatial"], Any]: ...
 
 
 # today (vardax)
@@ -222,65 +224,70 @@ strict-protocol contexts.
 
 ---
 
-## Gradient modulators (`vardax.grad_mod` — `FourDVarNet` only)
+## Update rules (`vardax.grad_mod` — `FourDVarNet` only)
 
 ```{code-block} python
-:caption: Declares the gradient modulators g_mod of the 4DVarNet update [](#eq-4dvarnet-update), with the fixed-step identity as the classical baseline.
+:caption: Declares the update rules g_mod of the 4DVarNet update [](#eq-4dvarnet-update), with gradient descent as the classical baseline.
 :label: code-design-api-components-grad-mod
 import equinox as eqx
+import optax
 import vardax as vdx
 from jaxtyping import Array, Float
 
-# Shapes: B = batch; T = time; N = state size
-
-
-# today* (vardax): shipped __call__ is (grad, state, lstm_state)
-class ConvLSTMGradMod1D(eqx.Module):
-    """1D ConvLSTM gradient modulator. For FourDVarNet over (B, T, N)."""
-
-    state_channels: int
-    hidden_dim: int
-    kernel_size: int = eqx.field(static=True, default=3)
-
-    def __call__(
-        self, grad: Float[Array, "B T N"], carry: vdx.LSTMState1D
-    ) -> tuple[Float[Array, "B T N"], vdx.LSTMState1D]: ...
+# Shapes: C state channels (time or variables); *spatial the grid (1 to 3 axes); one window per call, batched by jax.vmap
 
 
 # today (vardax)
-class ConvLSTMGradMod2D(eqx.Module): ...
+class GradientDescent(eqx.Module):
+    """Δx = −α ∇ₓ𝒥. The classical 4DVar inner step; α may be a learned array leaf."""
+
+    step_size: float | Array
+
+
+# today (vardax)
+class OptaxRule(eqx.Module):
+    """Any optax optimiser as a rule; the optimiser state is the carry."""
+
+    transform: optax.GradientTransformation = eqx.field(static=True)
+
+
+# today (vardax)
+class RecurrentRule(eqx.Module):
+    """A ConvLSTM or ConvGRU update rule of any rank; with step_size = 0 it is the 4DVarNet modulator."""
+
+    @classmethod
+    def init(
+        cls,
+        state_channels: int,
+        hidden_channels: int,
+        num_spatial_dims: int,
+        *,
+        key,
+        cell: str = "lstm",
+        kernel_size: int = 3,
+        step_size: float = 0.0,
+        output_scale: float = 1.0,
+        inputs: tuple[str, ...] = ("grad", "state"),
+        forget_bias: float = 0.0,
+    ) -> "RecurrentRule": ...
+
+    # (∇ₓ𝒥, x, c) ↦ (Δx, c′)
+    def __call__(
+        self, grad: Float[Array, "C *spatial"], x: Float[Array, "C *spatial"], carry
+    ) -> tuple[Float[Array, "C *spatial"], object]: ...
 
 
 # proposed (components.md)
 class MLPGradMod(eqx.Module):
-    """Dense MLP gradient modulator. Dimension-agnostic via flatten."""
+    """Dense MLP update rule satisfying GradModulator. Dimension-agnostic via flatten."""
 
 
 # proposed (Epic 6)
 class AttentionGradMod(eqx.Module):
-    """Self-attention over spatial axis (planned, Epic 6)."""
-
-
-# proposed (components.md)
-class IdentityGradMod(eqx.Module):
-    """update = -α · grad. The classical 4DVar inner step.
-
-    FourDVarNet with IdentityGradMod and IdentityPrior is mathematically
-    equivalent to fixed-step gradient descent on the variational cost,
-    the linear-Gaussian baseline.
-    """
-
-    alpha: float = eqx.field(static=True, default=0.2)
-
-    def __call__(
-        self, grad: Float[Array, "B T N"], carry: None
-    ) -> tuple[Float[Array, "B T N"], None]:
-        # g_mod(∇𝒥, c) = −α ∇𝒥
-        update = -self.alpha * grad  # (B, T, N)
-        return update, carry
+    """Self-attention update rule over the spatial axes (planned, Epic 6)."""
 ```
 
-The grad modulator family is `FourDVarNet`-specific. Classical methods
+The update rules are `FourDVarNet`-specific. `GradientDescent` replaces the planned `IdentityGradMod`: a `FourDVarNet` with `GradientDescent` and `IdentityPrior` is fixed-step gradient descent on the variational cost, the linear-Gaussian baseline. The rules replace the removed `ConvLSTMGradMod1D` and `ConvLSTMGradMod2D` ([the learned-descent design](../learned_descent.md)). Classical methods
 (`OptimalInterpolation`, `ThreeDVar`, `StrongFourDVar`, `WeakFourDVar`,
 `IncrementalFourDVar`) use `optimistix.AbstractMinimiser` instead of a
 learned inner step.

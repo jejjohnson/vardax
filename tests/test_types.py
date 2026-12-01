@@ -1,12 +1,6 @@
 """Tests for vardax._src._types."""
 
-import jax.numpy as jnp
 import pytest
-
-from vardax import (
-    LSTMState1D,
-    LSTMState2D,
-)
 
 
 class TestBatch1D:
@@ -49,21 +43,3 @@ class TestBatch2DMultivar:
     def test_channel_dim(self, batch_2d_multivar):
         # (B, T, C, H, W) — C is index 2
         assert batch_2d_multivar.input.shape[2] == 2
-
-
-class TestLSTMState1D:
-    def test_zeros(self):
-        state = LSTMState1D.zeros(batch_size=2, hidden_dim=16, seq_len=8)
-        assert state.hidden.shape == (2, 16, 8)
-        assert state.cell.shape == (2, 16, 8)
-        assert jnp.all(state.hidden == 0)
-        assert jnp.all(state.cell == 0)
-
-
-class TestLSTMState2D:
-    def test_zeros(self):
-        state = LSTMState2D.zeros(batch_size=2, hidden_dim=16, height=4, width=4)
-        assert state.hidden.shape == (2, 16, 4, 4)
-        assert state.cell.shape == (2, 16, 4, 4)
-        assert jnp.all(state.hidden == 0)
-        assert jnp.all(state.cell == 0)

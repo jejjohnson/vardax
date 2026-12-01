@@ -256,6 +256,13 @@ source = ["src/vardax"]
 [tool.coverage.xml]
 output = "reports/coverage.xml"
 
+[tool.uv]
+# geonnax requires functax as `functax[jax] @ git+...functax.git@v0.0.10`; uv allows
+# one URL per package, so hold the graph on the functax this package sources.
+override-dependencies = [
+    "functax[jax] @ git+https://github.com/jejjohnson/functax@v0.0.13",
+]
+
 [tool.uv.sources]
 # v0.0.4 is the first tag with argminax#23 and argminax#24, GaussNewtonCG and
 # dual_solve behind IncrementalFourDVar, ThreeDVar and DualThreeDVar.
@@ -263,7 +270,8 @@ argminax = { git = "https://github.com/jejjohnson/argminax", tag = "v0.0.4" }
 # argminax requires gaussx v0.6.12 as `gaussx @ git+...@v0.6.12`; uv allows one
 # URL per package and reads `tag =` as a different one, so this is `rev =`.
 gaussx = { git = "https://github.com/jejjohnson/gaussx", rev = "v0.6.12" }
-geonnax = { git = "https://github.com/jejjohnson/geonnax", tag = "v0.0.10" }
+# v0.1.0 is the first tag with ConvLSTMCell and ConvGRUCell, behind RecurrentRule.
+geonnax = { git = "https://github.com/jejjohnson/geonnax", tag = "v0.1.0" }
 # The linear interpolation stencils of InterpObs and GridPointObs. integrix v0.0.11
 # requires it as `functax @ git+...@v0.0.13`, so this is `rev =` too.
 functax = { git = "https://github.com/jejjohnson/functax", rev = "v0.0.13" }

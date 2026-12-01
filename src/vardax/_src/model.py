@@ -1,6 +1,6 @@
-"""End-to-end 4DVarNet models: x⁽ⁱ⁺¹⁾ = x⁽ⁱ⁾ − α Δx⁽ⁱ⁾ on 𝒥 = 𝒥_o + β_p 𝒥_p.
+"""End-to-end 4DVarNet models: learned descent x⁽ⁱ⁺¹⁾ = x⁽ⁱ⁾ + Δx⁽ⁱ⁾ on 𝒥 = 𝒥_o + β_p 𝒥_p.
 
-A model composes the prior g_ae, the gradient modulator g_mod and the solver into one
+A model composes the prior g_ae, the update rule g_θ and `learned_descent` into one
 ``eqx.Module`` that trains end to end with ``optax`` and ``eqx.filter_value_and_grad``.
 The ``solver_adjoint`` constructor slot (an ``optimistix.AbstractAdjoint``) selects how
 the solve is differentiated, and ``__call__`` dispatches on its type:
@@ -16,16 +16,18 @@ from __future__ import annotations
 
 from typing import Any
 
-from argminax.adjoint import KStep
+import einx
 import equinox as eqx
 import jax
 import jax.numpy as jnp
 from jaxtyping import Array, Float, PRNGKeyArray
 import optimistix as optx
 
-from ._types import Batch1D, Batch2D, LSTMState1D, LSTMState2D
-from .grad_mod import ConvLSTMGradMod1D, ConvLSTMGradMod2D
+from ._types import Batch1D, Batch2D
+from .descent import learned_descent
+from .grad_mod import RecurrentRule
 from .priors import BilinAEPrior1D, BilinAEPrior2D
+from .protocols import GradModulator
 
 
 def _default_adjoint() -> optx.AbstractAdjoint:
@@ -33,44 +35,85 @@ def _default_adjoint() -> optx.AbstractAdjoint:
     return optx.RecursiveCheckpointAdjoint()
 
 
+def _solve_windows(
+    prior: Any,
+    rule: GradModulator,
+    inputs: Float[Array, "B T *spatial"],
+    mask: Float[Array, "B T *spatial"],
+    *,
+    n_steps: int,
+    prior_weight: float,
+    adjoint: optx.AbstractAdjoint,
+) -> Float[Array, "B T *spatial"]:
+    """Learned descent on 𝒥 = 𝒥_o + β_p 𝒥_p for each window of a batch.
+
+    𝒥_o = ‖m ⊙ (x − y)‖²,   𝒥_p = ‖x − g_ae(x; θ)‖²,   x⁽⁰⁾ = m ⊙ y
+    """
+
+    def solve_one(
+        observed: Float[Array, "T ..."], weights: Float[Array, "T ..."]
+    ) -> Float[Array, "T ..."]:
+        def cost(x: Float[Array, "T ..."]) -> Float[Array, ""]:
+            # m ⊙ (x − y)
+            obs_residual = weights * (x - observed)
+            # 𝒥_o = ‖m ⊙ (x − y)‖²
+            obs_cost = jnp.sum(obs_residual**2)
+            # x̂ = g_ae(x; θ), on a batch of one window
+            batched = einx.id("... -> 1 ...", x)
+            reconstruction = einx.id("1 ... -> ...", prior(batched))
+            # 𝒥_p = ‖x − x̂‖²
+            prior_cost = jnp.sum((x - reconstruction) ** 2)
+            # 𝒥 = 𝒥_o + β_p 𝒥_p
+            return obs_cost + prior_weight * prior_cost
+
+        # x⁽⁰⁾ = m ⊙ y
+        first = weights * observed
+        return learned_descent(cost, rule, first, n_steps, adjoint=adjoint)
+
+    return jax.vmap(solve_one)(inputs, mask)
+
+
 class FourDVarNet1D(eqx.Module):
     """End-to-end 4DVarNet model for 1-D spatiotemporal reconstruction.
 
         𝒥(x) = 𝒥_o(x) + β_p 𝒥_p(x)
         𝒥_o = ‖m ⊙ (x − y)‖²,   𝒥_p = ‖x − x̂‖²,   x̂ = g_ae(x; θ)
-        x⁽ⁱ⁺¹⁾ = x⁽ⁱ⁾ − α Δx⁽ⁱ⁾,   (Δx⁽ⁱ⁾, c⁽ⁱ⁺¹⁾) = g_mod(∇ₓ𝒥(x⁽ⁱ⁾), x⁽ⁱ⁾, c⁽ⁱ⁾)
+        x⁽ⁱ⁺¹⁾ = x⁽ⁱ⁾ + Δx⁽ⁱ⁾,   (Δx⁽ⁱ⁾, c⁽ⁱ⁺¹⁾) = g_θ(∇ₓ𝒥(x⁽ⁱ⁾), x⁽ⁱ⁾, c⁽ⁱ⁾)
 
     The model runs N_iter = ``n_solver_steps`` learned-gradient iterations, with the
     differentiation strategy selected by ``solver_adjoint``. The costs are sums of
     squares over all entries, not means.
 
     Algorithm:
-        1. Start from the masked observations, x⁽⁰⁾ = m ⊙ y, with a zero carry
-           c⁽⁰⁾ = (0, 0).
-        2. For each of N_iter iterations, compute ∇ₓ𝒥(x⁽ⁱ⁾), pass it through the
-           ConvLSTM gradient modulator g_mod and update x⁽ⁱ⁺¹⁾ = x⁽ⁱ⁾ − α Δx⁽ⁱ⁾.
-        3. Return the final iterate x^(N_iter). An ``argminax.adjoint.KStep`` runs the one-step
-           solver and an ``ImplicitAdjoint`` the fixed-point projection instead;
-           any other adjoint unrolls with ordinary backprop.
+        1. Start each window from the masked observations, x⁽⁰⁾ = m ⊙ y, with the
+           carry c⁽⁰⁾ = ``grad_mod.init_carry(x⁽⁰⁾)``.
+        2. Run N_iter iterations of [`learned_descent`][vardax.learned_descent]:
+           compute ∇ₓ𝒥(x⁽ⁱ⁾), pass it through the rule g_θ and add its update.
+        3. Return the final iterates x^(N_iter). An ``argminax.adjoint.KStep``
+           keeps gradients through the last k iterations only, and an
+           ``ImplicitAdjoint`` runs the fixed-point projection instead.
 
     Args:
         state_dim: Spatial size of the state, the ``N`` axis.
         n_time: Number of time steps T in a window.
         latent_dim: Dimensionality of the prior's latent code.
-        hidden_dim: Number of hidden channels of the ConvLSTM.
+        hidden_dim: Number of hidden channels of the default ConvLSTM rule.
         n_solver_steps: Number of solver iterations N_iter to unroll.
-        alpha: Step size α on the state.
+        alpha: Output scale of the default ConvLSTM rule, Δx = −α W_out ∗ h′
+            (the step size α of the original 4DVarNet update).
         prior_weight: Weight β_p of the prior cost term 𝒥_p.
         solver_adjoint: ``optimistix.AbstractAdjoint`` selecting the
             differentiation strategy. Defaults to
             ``RecursiveCheckpointAdjoint`` (standard backprop). Use
             ``argminax.adjoint.OneStep()`` for O(1)-memory training (Bolte et al.
             2023) or ``ImplicitAdjoint()`` for fixed-point projection.
-        key: PRNG key for the prior and gradient-modulator weights.
+        key: PRNG key for the prior and the default rule's weights.
+        grad_mod: The update rule g_θ, any [`GradModulator`][vardax.GradModulator];
+            ``None`` builds the ConvLSTM [`RecurrentRule`][vardax.RecurrentRule].
 
     Attributes:
         prior: BilinAEPrior1D learned prior g_ae(·; θ).
-        grad_mod: ConvLSTMGradMod1D learned gradient modulator g_mod.
+        grad_mod: The update rule g_θ.
 
     Examples:
         A tiny model reconstructs a batch with the shape of its input:
@@ -125,7 +168,7 @@ class FourDVarNet1D(eqx.Module):
     prior_weight: float = eqx.field(static=True)
     solver_adjoint: optx.AbstractAdjoint = eqx.field(static=True)
     prior: BilinAEPrior1D
-    grad_mod: ConvLSTMGradMod1D
+    grad_mod: GradModulator
 
     def __init__(
         self,
@@ -139,6 +182,7 @@ class FourDVarNet1D(eqx.Module):
         solver_adjoint: optx.AbstractAdjoint | None = None,
         *,
         key: PRNGKeyArray,
+        grad_mod: GradModulator | None = None,
     ) -> None:
         self.n_solver_steps = n_solver_steps
         self.alpha = alpha
@@ -151,11 +195,12 @@ class FourDVarNet1D(eqx.Module):
             n_time=n_time,
             key=key_prior,
         )
-        self.grad_mod = ConvLSTMGradMod1D(
-            state_channels=n_time,
-            hidden_dim=hidden_dim,
-            key=key_grad,
-        )
+        if grad_mod is None:
+            # the ConvLSTM rule of 4DVarNet: Δx = −α W_out ∗ h′
+            grad_mod = RecurrentRule.init(
+                n_time, hidden_dim, 1, key=key_grad, output_scale=alpha
+            )
+        self.grad_mod = grad_mod
 
     def __call__(self, batch: Batch1D) -> Float[Array, "B T N"]:
         """Run the solver and return the final state estimate.
@@ -168,67 +213,21 @@ class FourDVarNet1D(eqx.Module):
         Returns:
             Reconstructed state x^(N_iter) with the shape of ``batch.input``.
         """
-        if isinstance(self.solver_adjoint, KStep):
-            return self._call_one_step(batch)
         if isinstance(self.solver_adjoint, optx.ImplicitAdjoint):
             return self._call_implicit(batch)
-        # RecursiveCheckpointAdjoint and any other adjoint fall through to the
-        # unrolled backprop path
-        return self._call_unrolled(batch)
-
-    def _call_unrolled(self, batch: Batch1D) -> Float[Array, "B T N"]:
-        """Unroll N_iter iterations with ordinary backprop."""
-        batch_size, _, n_space = batch.input.shape
-        # x⁽⁰⁾ = m ⊙ y
-        state = batch.input * batch.mask
-        # c⁽⁰⁾ = (0, 0)
-        carry = LSTMState1D.zeros(batch_size, self.grad_mod.hidden_dim, n_space)
-
-        for _ in range(self.n_solver_steps):
-
-            def cost_fn(x):
-                # m ⊙ (x − y)
-                obs_residual = batch.mask * (x - batch.input)
-                # 𝒥_o = ‖m ⊙ (x − y)‖²
-                obs_cost = jnp.sum(obs_residual**2)
-                # x̂ = g_ae(x; θ)
-                reconstruction = self.prior(x)
-                # x − x̂
-                prior_residual = x - reconstruction
-                # 𝒥_p = ‖x − x̂‖²
-                prior_cost = jnp.sum(prior_residual**2)
-                # β_p 𝒥_p
-                weighted_prior_cost = self.prior_weight * prior_cost
-                # 𝒥 = 𝒥_o + β_p 𝒥_p
-                return obs_cost + weighted_prior_cost
-
-            # ∇ₓ𝒥(x⁽ⁱ⁾)
-            cost_gradient = jax.grad(cost_fn)(state)
-            # (Δx⁽ⁱ⁾, c⁽ⁱ⁺¹⁾) = g_mod(∇ₓ𝒥(x⁽ⁱ⁾), x⁽ⁱ⁾, c⁽ⁱ⁾)
-            state_update, carry = self.grad_mod(cost_gradient, state, carry)
-            # x⁽ⁱ⁺¹⁾ = x⁽ⁱ⁾ − α Δx⁽ⁱ⁾
-            state = state - self.alpha * state_update
-
-        return state
-
-    def _call_one_step(self, batch: Batch1D) -> Float[Array, "B T N"]:
-        """Solve with gradients through the last k iterations only."""
-        from .solver import one_step_solve_4dvarnet_1d
-
-        return one_step_solve_4dvarnet_1d(
-            batch,
+        return _solve_windows(
             self.prior,
             self.grad_mod,
+            batch.input,
+            batch.mask,
             n_steps=self.n_solver_steps,
-            hidden_dim=self.grad_mod.hidden_dim,
-            alpha=self.alpha,
             prior_weight=self.prior_weight,
-            k=getattr(self.solver_adjoint, "k", 1),
+            adjoint=self.solver_adjoint,
         )
 
     def _call_implicit(self, batch: Batch1D) -> Float[Array, "B T N"]:
         """Solve by fixed-point projection for the implicit adjoint."""
-        # The fixed-point projection uses the prior only, so g_mod and α are unused
+        # The fixed-point projection uses the prior only, so g_θ and α are unused
         # in this mode.
         from .solver import solve_4dvarnet_1d_fixedpoint
 
@@ -291,38 +290,40 @@ class FourDVarNet2D(eqx.Module):
 
         𝒥(x) = 𝒥_o(x) + β_p 𝒥_p(x)
         𝒥_o = ‖m ⊙ (x − y)‖²,   𝒥_p = ‖x − x̂‖²,   x̂ = g_ae(x; θ)
-        x⁽ⁱ⁺¹⁾ = x⁽ⁱ⁾ − α Δx⁽ⁱ⁾,   (Δx⁽ⁱ⁾, c⁽ⁱ⁺¹⁾) = g_mod(∇ₓ𝒥(x⁽ⁱ⁾), x⁽ⁱ⁾, c⁽ⁱ⁾)
+        x⁽ⁱ⁺¹⁾ = x⁽ⁱ⁾ + Δx⁽ⁱ⁾,   (Δx⁽ⁱ⁾, c⁽ⁱ⁺¹⁾) = g_θ(∇ₓ𝒥(x⁽ⁱ⁾), x⁽ⁱ⁾, c⁽ⁱ⁾)
 
     This is the cost and iteration of [`FourDVarNet1D`][vardax.FourDVarNet1D] over
     fields with two spatial axes.
 
     Algorithm:
-        1. Start from the masked observations, x⁽⁰⁾ = m ⊙ y, with a zero carry
-           c⁽⁰⁾ = (0, 0).
-        2. For each of N_iter = ``n_solver_steps`` iterations, compute ∇ₓ𝒥(x⁽ⁱ⁾),
-           pass it through the ConvLSTM gradient modulator g_mod and update
-           x⁽ⁱ⁺¹⁾ = x⁽ⁱ⁾ − α Δx⁽ⁱ⁾.
-        3. Return the final iterate x^(N_iter). An ``argminax.adjoint.KStep`` runs the one-step
-           solver; any other supported adjoint unrolls with ordinary backprop.
+        1. Start each window from the masked observations, x⁽⁰⁾ = m ⊙ y, with the
+           carry c⁽⁰⁾ = ``grad_mod.init_carry(x⁽⁰⁾)``.
+        2. Run N_iter = ``n_solver_steps`` iterations of
+           [`learned_descent`][vardax.learned_descent].
+        3. Return the final iterates x^(N_iter). An ``argminax.adjoint.KStep``
+           keeps gradients through the last k iterations only.
 
     Args:
         n_time: Number of time steps T in a window.
         height: Spatial height H.
         width: Spatial width W.
         latent_dim: Dimensionality of the prior's latent code.
-        hidden_dim: Number of hidden channels of the ConvLSTM.
+        hidden_dim: Number of hidden channels of the default ConvLSTM rule.
         n_solver_steps: Number of solver iterations N_iter to unroll.
-        alpha: Step size α on the state.
+        alpha: Output scale of the default ConvLSTM rule, Δx = −α W_out ∗ h′
+            (the step size α of the original 4DVarNet update).
         prior_weight: Weight β_p of the prior cost term 𝒥_p.
         solver_adjoint: ``optimistix.AbstractAdjoint`` selecting the
             differentiation strategy. Defaults to
             ``RecursiveCheckpointAdjoint`` (standard backprop).
             ``ImplicitAdjoint`` is not yet implemented for 2-D models.
-        key: PRNG key for the prior and gradient-modulator weights.
+        key: PRNG key for the prior and the default rule's weights.
+        grad_mod: The update rule g_θ, any [`GradModulator`][vardax.GradModulator];
+            ``None`` builds the ConvLSTM [`RecurrentRule`][vardax.RecurrentRule].
 
     Attributes:
         prior: BilinAEPrior2D learned prior g_ae(·; θ).
-        grad_mod: ConvLSTMGradMod2D learned gradient modulator g_mod.
+        grad_mod: The update rule g_θ.
 
     Examples:
         A tiny model reconstructs a batch with the shape of its input:
@@ -368,7 +369,7 @@ class FourDVarNet2D(eqx.Module):
     prior_weight: float = eqx.field(static=True)
     solver_adjoint: optx.AbstractAdjoint = eqx.field(static=True)
     prior: BilinAEPrior2D
-    grad_mod: ConvLSTMGradMod2D
+    grad_mod: GradModulator
 
     def __init__(
         self,
@@ -383,6 +384,7 @@ class FourDVarNet2D(eqx.Module):
         solver_adjoint: optx.AbstractAdjoint | None = None,
         *,
         key: PRNGKeyArray,
+        grad_mod: GradModulator | None = None,
     ) -> None:
         self.n_solver_steps = n_solver_steps
         self.alpha = alpha
@@ -396,11 +398,12 @@ class FourDVarNet2D(eqx.Module):
             width=width,
             key=key_prior,
         )
-        self.grad_mod = ConvLSTMGradMod2D(
-            state_channels=n_time,
-            hidden_dim=hidden_dim,
-            key=key_grad,
-        )
+        if grad_mod is None:
+            # the ConvLSTM rule of 4DVarNet: Δx = −α W_out ∗ h′
+            grad_mod = RecurrentRule.init(
+                n_time, hidden_dim, 2, key=key_grad, output_scale=alpha
+            )
+        self.grad_mod = grad_mod
 
     def __call__(self, batch: Batch2D) -> Float[Array, "B T H W"]:
         """Run the solver and return the final state estimate.
@@ -412,64 +415,17 @@ class FourDVarNet2D(eqx.Module):
 
         Returns:
             Reconstructed state x^(N_iter) with the shape of ``batch.input``.
-
-        Raises:
-            NotImplementedError: If ``solver_adjoint`` is an ``ImplicitAdjoint``.
         """
-        if isinstance(self.solver_adjoint, KStep):
-            return self._call_one_step(batch)
         if isinstance(self.solver_adjoint, optx.ImplicitAdjoint):
             return self._call_implicit(batch)
-        return self._call_unrolled(batch)
-
-    def _call_unrolled(self, batch: Batch2D) -> Float[Array, "B T H W"]:
-        """Unroll N_iter iterations with ordinary backprop."""
-        batch_size, _, height, width = batch.input.shape
-        # x⁽⁰⁾ = m ⊙ y
-        state = batch.input * batch.mask
-        # c⁽⁰⁾ = (0, 0)
-        carry = LSTMState2D.zeros(batch_size, self.grad_mod.hidden_dim, height, width)
-
-        for _ in range(self.n_solver_steps):
-
-            def cost_fn(x):
-                # m ⊙ (x − y)
-                obs_residual = batch.mask * (x - batch.input)
-                # 𝒥_o = ‖m ⊙ (x − y)‖²
-                obs_cost = jnp.sum(obs_residual**2)
-                # x̂ = g_ae(x; θ)
-                reconstruction = self.prior(x)
-                # x − x̂
-                prior_residual = x - reconstruction
-                # 𝒥_p = ‖x − x̂‖²
-                prior_cost = jnp.sum(prior_residual**2)
-                # β_p 𝒥_p
-                weighted_prior_cost = self.prior_weight * prior_cost
-                # 𝒥 = 𝒥_o + β_p 𝒥_p
-                return obs_cost + weighted_prior_cost
-
-            # ∇ₓ𝒥(x⁽ⁱ⁾)
-            cost_gradient = jax.grad(cost_fn)(state)
-            # (Δx⁽ⁱ⁾, c⁽ⁱ⁺¹⁾) = g_mod(∇ₓ𝒥(x⁽ⁱ⁾), x⁽ⁱ⁾, c⁽ⁱ⁾)
-            state_update, carry = self.grad_mod(cost_gradient, state, carry)
-            # x⁽ⁱ⁺¹⁾ = x⁽ⁱ⁾ − α Δx⁽ⁱ⁾
-            state = state - self.alpha * state_update
-
-        return state
-
-    def _call_one_step(self, batch: Batch2D) -> Float[Array, "B T H W"]:
-        """Solve with gradients through the last k iterations only."""
-        from .solver import one_step_solve_4dvarnet_2d
-
-        return one_step_solve_4dvarnet_2d(
-            batch,
+        return _solve_windows(
             self.prior,
             self.grad_mod,
+            batch.input,
+            batch.mask,
             n_steps=self.n_solver_steps,
-            hidden_dim=self.grad_mod.hidden_dim,
-            alpha=self.alpha,
             prior_weight=self.prior_weight,
-            k=getattr(self.solver_adjoint, "k", 1),
+            adjoint=self.solver_adjoint,
         )
 
     def _call_implicit(self, batch: Batch2D) -> Float[Array, "B T H W"]:

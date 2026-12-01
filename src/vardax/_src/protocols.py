@@ -140,47 +140,68 @@ class TemporalPrior(Protocol):
 
 @runtime_checkable
 class GradModulator(Protocol):
-    """Learned gradient modulator for the FourDVarNet inner solver.
+    """An update rule for learned descent, the inner solver of `FourDVarNet`.
 
-        g_mod: (∇ₓ𝒥, x, c) ↦ (Δx, c′)
+        (Δx, c′) = g_θ(∇ₓ𝒥, x, c),   x ← x + Δx,   c⁽⁰⁾ = init_carry(x⁽⁰⁾)
 
-    Takes the current variational-cost gradient ∇ₓ𝒥, the state x and the
-    modulator's own carry c, and returns a state update Δx and the new carry c′.
-    Used only by `FourDVarNet`; the classical analysis methods use
+    Takes the variational-cost gradient ∇ₓ𝒥, the iterate x and the rule's own
+    carry c, all for one window, and returns the update to add and the new carry.
+    Gradient descent, any optax optimiser and a learned recurrent rule are all
+    rules (`GradientDescent`, `OptaxRule`, `RecurrentRule`); `learned_descent`
+    runs any of them. The classical analysis methods use
     ``optimistix.AbstractMinimiser`` instead.
 
     Members:
-        ``__call__(grad, state, carry) -> (update, new_carry)``
+        ``init_carry(x) -> carry``
+        ``__call__(grad, x, carry) -> (update, new_carry)``
 
     Examples:
-        A modulator that scales the gradient and carries nothing.
+        A rule that scales the gradient and carries nothing.
 
         >>> import jax.numpy as jnp, vardax
         >>> class Scale:
-        ...     def __call__(self, grad, state, carry):
+        ...     def init_carry(self, x):
+        ...         return None
+        ...
+        ...     def __call__(self, grad, x, carry):
         ...         return -0.1 * grad, carry
         >>> isinstance(Scale(), vardax.GradModulator)
         True
         >>> update, carry = Scale()(jnp.ones(3), jnp.zeros(3), None)
         >>> update.shape, carry is None
         ((3,), True)
+
+        A callable without ``init_carry`` is not a rule:
+
+        >>> isinstance(lambda grad, x, carry: (grad, carry), vardax.GradModulator)
+        False
     """
+
+    def init_carry(self, x: Float[Array, ...]) -> Any:
+        """The first carry c⁽⁰⁾ for an iterate like ``x``.
+
+        Args:
+            x: The first iterate x⁽⁰⁾.
+
+        Returns:
+            The carry c⁽⁰⁾.
+        """
 
     def __call__(
         self,
         grad: Float[Array, ...],
-        state: Float[Array, ...],
+        x: Float[Array, ...],
         carry: Any,
     ) -> tuple[Float[Array, ...], Any]:
-        """Turn a cost gradient into a state update: (Δx, c′) = g_mod(∇ₓ𝒥, x, c).
+        """Turn a cost gradient into an update: (Δx, c′) = g_θ(∇ₓ𝒥, x, c).
 
         Args:
             grad: Variational-cost gradient ∇ₓ𝒥.
-            state: Current state x.
-            carry: The modulator's carry c.
+            x: Current iterate x.
+            carry: The rule's carry c.
 
         Returns:
-            The state update Δx and the new carry c′.
+            The update Δx, to add to x, and the new carry c′.
         """
 
 

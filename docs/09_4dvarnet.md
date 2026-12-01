@@ -184,35 +184,31 @@ becomes "consistency with the physical dynamics" rather than
 "reconstruction by an autoencoder". The gradient back through the
 dynamics uses the `forward_adjoint` slot (chapter 3).
 
-## The gradient modulator family
+## The update rules
 
-The modulators, shipped and planned:
+The rules that ship:
 
-| Modulator | Form |
+| Rule | Form |
 |---|---|
-| `ConvLSTMGradMod1D/2D` | ConvLSTM over spatial dims, recurrent over solver iterations |
-| `MLPGradMod` | Dense MLP, dimension-agnostic via flatten (planned) |
-| `AttentionGradMod` | Self-attention over spatial axis (planned) |
-| `IdentityGradMod` | $\Delta\vect{x} = \nabla_{\vect{x}} \mathcal{J}$, classical fixed-step descent with step $\alpha$ (planned) |
+| `GradientDescent` | $\Delta\vect{x} = -\alpha \nabla_{\vect{x}} \mathcal{J}$, the classical fixed-step descent |
+| `OptaxRule` | any optax optimiser (momentum, Adam) as a baseline in the same loop |
+| `RecurrentRule` | a ConvLSTM or ConvGRU over the spatial axes (1 to 3), recurrent over solver iterations |
 
-Notebook [11](notebooks/11_gradient_learning_L63.ipynb) trains a `ConvLSTMGradMod1D` on its own, with the prior frozen, and compares it with the fixed-step baseline of the next section across solver-step budgets.
+Notebook [11](notebooks/11_gradient_learning_L63.ipynb) trains a ConvLSTM `RecurrentRule` on its own, with the prior frozen, and compares it with the fixed-step baseline of the next section across solver-step budgets.
 
 ## Linear-Gaussian agreement
 
-`IdentityPrior` with a fixed-step modulator and many solver steps is the classical baseline, useful for checking agreement with the linear-Gaussian limit (Decision D14 invariant).
-With `IdentityPrior` the prior cost $\Vert \vect{x} - g_\text{ae}(\vect{x}) \Vert_2^2$ is zero, and a modulator that passes the gradient through unchanged turns the solver into fixed-step gradient descent on $\mathcal{J}(\vect{x}) = \Vert \vect{m} \odot (\vect{x} - \vect{y}) \Vert_2^2$.
-No such modulator ships, so the block defines one and hands it to `solve_4dvarnet_1d`; with step $\alpha = 0.05$ and $N_\text{iter} = 200$ steps it converges to $\vect{m} \odot \vect{y}$.
+`IdentityPrior` with the `GradientDescent` rule and many solver steps is the classical baseline, useful for checking agreement with the linear-Gaussian limit (Decision D14 invariant).
+With `IdentityPrior` the prior cost $\Vert \vect{x} - g_\text{ae}(\vect{x}) \Vert_2^2$ is zero, so the cost is $\mathcal{J}(\vect{x}) = \Vert \vect{m} \odot (\vect{x} - \vect{y}) \Vert_2^2$, and the `GradientDescent` rule turns learned descent into fixed-step gradient descent on it.
+The block runs `learned_descent` on each window with step $\alpha = 0.05$ and $N_\text{iter} = 200$ steps, and it converges to $\vect{m} \odot \vect{y}$.
 `OptimalInterpolation` with $\gvect{\mu}_x = \mathbf{0}$, $\gmat{\Sigma}_x = \mat{I}$ and $\gmat{\Sigma}_\varepsilon = \sigma^2 \mat{I}$ gives the same field in the limit $\sigma \to 0$; here $\sigma = 0.01$ on $N_{\Omega_x} = 8$ cells, about 60% of them observed.
 All of these are in $\mathbb{R}^{D_x}$ with $D_x = N_{\Omega_x}$, since the window holds a single time ($T = 0$).
 The block continues the one above.
 
 ```{code-block} python
-:caption: Runs [](#eq-4dvarnet-update) with g_mod(∇𝒥, x, c) = (∇𝒥, c) and an identity prior, and checks it against the BLUE mean [](#eq-blue-mean).
+:caption: Runs [](#eq-4dvarnet-update) with the rule g_θ(∇𝒥, x, c) = (−α ∇𝒥, c) and no prior term, and checks it against the BLUE mean [](#eq-blue-mean).
 :label: code-4dvarnet-oi-agreement
-from typing import Any
-
 import lineax as lx
-from jaxtyping import Array, Float
 
 # Shapes: N_batch = 1 window; T + 1 = 1 time; N_Ωx = 8 grid cells; D_x = N_Ωx
 
@@ -238,31 +234,27 @@ line_obs = cell_mask * truth  # (N_batch, T + 1, N_Ωx)
 line_batch = vdx.Batch1D(input=line_obs, mask=cell_mask)
 
 
-# user
-class FixedStepGradMod(eqx.Module):
-    """Pass the gradient through unchanged, so the solver takes fixed steps."""
-
-    def __call__(
-        self, grad: Float[Array, "s t n"], state: Float[Array, "s t n"], carry: Any
-    ) -> tuple[Float[Array, "s t n"], Any]:
-        # (Δx, c′) = (∇ₓ𝒥, c)
-        return grad, carry
-
-
 # today (vardax)
-# g_ae(x) = x, so 𝒥_p = ‖x − g_ae(x)‖² = 0
-identity_prior = vdx.IdentityPrior()
+# Δx = −α ∇ₓ𝒥, the classical inner step
+rule = vdx.GradientDescent(step_size=0.05)
+
+
 # user
-grad_mod = FixedStepGradMod()
-# today (vardax)
-# x⁽ⁱ⁺¹⁾ = x⁽ⁱ⁾ − α ∇ₓ𝒥(x⁽ⁱ⁾), with 𝒥(x) = ‖m ⊙ (x − y)‖²
-descent = vdx.solve_4dvarnet_1d(  # → (N_batch, T + 1, N_Ωx)
-    line_batch,
-    identity_prior,
-    grad_mod,
-    n_steps=200,
-    hidden_dim=1,
-    alpha=0.05,
+def solve_window(window_obs, window_mask):
+    """Learned descent on one window, from x⁽⁰⁾ = m ⊙ y."""
+
+    # 𝒥(x) = ‖m ⊙ (x − y)‖²; with g_ae(x) = x the prior term is 0
+    def cost(x):
+        return jnp.sum((window_mask * (x - window_obs)) ** 2)
+
+    # today (vardax)
+    # x⁽ⁱ⁺¹⁾ = x⁽ⁱ⁾ − α ∇ₓ𝒥(x⁽ⁱ⁾), i = 0, …, 199
+    return vdx.learned_descent(cost, rule, window_mask * window_obs, 200)
+
+
+# one window at a time, batched with vmap
+descent = jax.vmap(solve_window)(  # → (N_batch, T + 1, N_Ωx)
+    line_batch.input, line_batch.mask
 )
 # today (vardax)
 # p(x) = 𝒩(μ_x, Σ_x), p(y | x) = 𝒩(m ⊙ x, Σ_ε)

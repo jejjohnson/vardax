@@ -96,6 +96,8 @@ one-step differentiation of Bolte et al. (2023) — should be packaged as
 subclasses respectively, and **contributed upstream** rather than
 maintained as parallel implementations in vardax.
 
+The gradient modulators of this record were later replaced by the update rules of learned descent, see [the learned-descent design](learned_descent.md).
+
 Apply: vardax ships `vardax._src.adjoints.one_step.OneStepAdjoint(
 optimistix.AbstractAdjoint)` initially, with the goal of upstreaming
 once stable. Same for any learned-step minimiser.

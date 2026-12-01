@@ -126,15 +126,10 @@ return a `MinimiseResult` from `run`.
 
 ## 4DVarNet inner-loop solvers
 
-The unrolled (and fixed-point) inner loop of 4DVarNet, exposed as pure
-functions over an explicit `SolverState`: initialise with
-`init_solver_state_*`, advance one modulated-gradient step with
-`solver_step_*` (or `fp_solver_step_1d` for the fixed-point formulation),
-or run the whole loop with `solve_4dvarnet_*`. The `one_step_*` variants
-pair with [`OneStepAdjoint`](training.md) for memory-frugal training.
+The inner loop of 4DVarNet is learned descent on one window of any rank, for any cost and any [update rule](training.md): advance one step with `descent_step` over an explicit `DescentState`, or run the loop with `learned_descent`, whose `adjoint` argument takes [`OneStepAdjoint`](training.md) for memory-frugal training. Batch it with `jax.vmap`. The fixed-point projection behind the implicit adjoint is `fp_solver_step_1d` and `solve_4dvarnet_1d_fixedpoint`.
 
 ::: vardax
     options:
       show_root_heading: false
       show_root_toc_entry: false
-      members: [SolverState1D, SolverState2D, init_solver_state_1d, init_solver_state_2d, solver_step_1d, solver_step_2d, fp_solver_step_1d, solve_4dvarnet_1d, solve_4dvarnet_2d, solve_4dvarnet_1d_fixedpoint, one_step_solve_4dvarnet_1d, one_step_solve_4dvarnet_2d]
+      members: [DescentState, descent_step, learned_descent, fp_solver_step_1d, solve_4dvarnet_1d_fixedpoint]

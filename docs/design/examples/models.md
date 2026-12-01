@@ -245,13 +245,13 @@ from jaxtyping import Array, Float
 # Given: enc_2d, dec_2d autoencoder halves, dataloader of vdx.Batch2D
 
 # proposed (D14; ships today as vdx.FourDVarNet2D(n_time, height, width, ..., key))
-# x⁽ⁱ⁺¹⁾ = x⁽ⁱ⁾ − g_mod(∇ₓ𝒥(x⁽ⁱ⁾), c⁽ⁱ⁾), with 𝒥 = α_obs ½ ‖h(x) − y‖² + α_prior ‖x − g_ae(x)‖²
+# x⁽ⁱ⁺¹⁾ = x⁽ⁱ⁾ + Δx⁽ⁱ⁾, with (Δx⁽ⁱ⁾, c⁽ⁱ⁺¹⁾) = g_mod(∇ₓ𝒥(x⁽ⁱ⁾), x⁽ⁱ⁾, c⁽ⁱ⁾), with 𝒥 = α_obs ½ ‖h(x) − y‖² + α_prior ‖x − g_ae(x)‖²
 model = vdx.FourDVarNet(
     # proposed (D14; vardax ships ConvAEPrior1D and BilinAEPrior2D)
     prior=vdx.ConvAEPrior(encoder=enc_2d, decoder=dec_2d),
     obs_op=vdx.MaskedIdentity(),
-    # today* (vardax; also takes state_channels and key)
-    grad_mod=vdx.ConvLSTMGradMod2D(hidden_dim=64),
+    # today (vardax; the update rule g_mod, a ConvLSTM that acts on one window, C = T channels)
+    grad_mod=vdx.RecurrentRule.init(state_channels=T, hidden_channels=64, num_spatial_dims=2, key=key),
     # proposed (D4)
     config=vdx.SolverConfig(n_steps=15, alpha=0.2),
     solver_adjoint=vdx.adjoints.OneStepAdjoint(),
@@ -452,11 +452,11 @@ incremental = vdx.IncrementalFourDVar(
     obs_cov,
     vdx.IncrementalConfig(n_outer=5, n_inner=50),
 )
-# proposed (D14; IdentityGradMod and SolverConfig are planned, IdentityPrior ships)
+# proposed (D14; SolverConfig is planned, IdentityPrior and GradientDescent ship)
 fourdvarnet = vdx.FourDVarNet(
     vdx.IdentityPrior(),
     linear_obs_op,
-    vdx.IdentityGradMod(alpha=0.05),
+    vdx.GradientDescent(step_size=0.05),
     vdx.SolverConfig(n_steps=200),
 )
 

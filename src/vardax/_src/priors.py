@@ -84,14 +84,14 @@ class BilinAEPrior1D(eqx.Module):
         >>> bool(jnp.allclose(prior.decode(prior.encode(x)), prior(x), atol=1e-6))
         True
 
-        Used as ``prior_fn`` of a solver step, with a pass-through modulator:
+        Inside the prior cost of a learned-descent step, on one window:
 
         >>> import vardax as vdx
-        >>> batch = vdx.Batch1D(input=x, mask=jnp.ones_like(x))
-        >>> state = vdx.init_solver_state_1d(batch, hidden_dim=5)
-        >>> passthrough = lambda grad, state, lstm: (grad, lstm)
-        >>> vdx.solver_step_1d(state, batch, prior, passthrough).x.shape
-        (2, 3, 4)
+        >>> window = x[0]
+        >>> cost = lambda w: jnp.sum((w - prior(w[jnp.newaxis])[0]) ** 2)
+        >>> state = vdx.DescentState(x=window, carry=None, step=0)
+        >>> vdx.descent_step(state, cost, vdx.GradientDescent(0.1)).x.shape
+        (3, 4)
     """
 
     state_dim: int = eqx.field(static=True)

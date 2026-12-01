@@ -238,7 +238,7 @@ import optax
 # Shapes: S = 1 window; T + 1 = 10 times; N_lat = N_lon = 128
 
 # today (vardax)
-# builds a BilinAEPrior2D prior and a ConvLSTMGradMod2D modulator inside
+# builds a BilinAEPrior2D prior and a ConvLSTM RecurrentRule inside
 model = vdx.FourDVarNet2D(
     n_time=10,
     height=128,
