@@ -55,6 +55,7 @@ project:
           children:
             - file: 11_observation_operators.md
             - file: 12_adjoint_methods.md
+            - file: 24_learned_descent.md
             - file: 13_posterior_covariance.md
             - file: 14_six_step_cycle.md
         - title: End-to-end examples
