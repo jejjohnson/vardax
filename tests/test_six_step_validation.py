@@ -12,7 +12,10 @@ from __future__ import annotations
 import jax
 import jax.numpy as jnp
 import lineax as lx
+import numpy as np
 import pytest
+from diagnostix.skill import rank_uniformity
+from scipy import stats
 
 from vardax import (
     Posterior,
@@ -118,7 +121,8 @@ class TestSimulationBasedCalibration:
             n_runs=30,
             n_samples=n_samples,
         )
-        assert ranks.shape == (30,)
+        assert ranks.shape == (30, 3)
+        assert jnp.issubdtype(ranks.dtype, jnp.integer)
         assert jnp.all(ranks >= 0)
         assert jnp.all(ranks <= n_samples)
 
@@ -149,5 +153,44 @@ class TestSimulationBasedCalibration:
             n_runs=30,
             n_samples=n_samples,
         )
-        # ‖x_true‖ ≈ 0.17 ≪ ‖biased samples‖ ≈ 8.7, so rank ≈ 0.
-        assert int(jnp.median(ranks)) < 5
+        # every component of the samples sits near 5, far above the truth.
+        assert ranks.shape == (30, 3)
+        assert int(jnp.max(ranks)) == 0
+
+
+def _sbc_pvalue(sign: float, *, n_runs: int = 300, n_samples: int = 99) -> float:
+    """KS p-value of the SBC ranks of the posterior ``sign * N(y/2, 1/2)``.
+
+    θ* ~ N(0, 1) and y ~ N(θ*, 1), so the true posterior is N(y/2, 1/2); ``sign=-1``
+    flips it. The p-value is ``kstwo.sf(D, n)``, which is exactly SciPy's ``kstest``.
+    """
+
+    def sample_prior(k):
+        return jax.random.normal(k, (1,))
+
+    def simulate(x, k):
+        return x + jax.random.normal(k, (1,))
+
+    def sample_posterior(y, k, n):
+        return sign * (0.5 * y + jnp.sqrt(0.5) * jax.random.normal(k, (n, 1)))
+
+    ranks = simulation_based_calibration(
+        sample_posterior,
+        sample_prior,
+        simulate,
+        key=jax.random.PRNGKey(0),
+        n_runs=n_runs,
+        n_samples=n_samples,
+    )
+    jitter = np.random.default_rng(0).uniform(size=ranks.shape)
+    result = rank_uniformity(np.asarray(ranks), n_samples, jitter, axis=0)
+    return float(stats.kstwo.sf(float(result.statistic[0]), result.n_cases))
+
+
+class TestSimulationBasedCalibrationPerComponent:
+    def test_sign_flipped_posterior_fails(self):
+        """The norm of the state cannot see a sign error; a component does."""
+        assert _sbc_pvalue(-1.0) < 1e-6
+
+    def test_correct_posterior_passes(self):
+        assert _sbc_pvalue(1.0) > 0.01

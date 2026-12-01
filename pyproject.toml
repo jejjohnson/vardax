@@ -112,6 +112,8 @@ packages = ["src/vardax"]
 [dependency-groups]
 test = [
     "pytest>=8.0.0",
+    # tests/test_six_step_validation.py takes the KS p-value from scipy.stats.kstwo.
+    "scipy>=1.14",
     # tests/conftest.py checks every jaxtyping annotation at runtime.
     "beartype>=0.18",
     # property-based invariants in the forward test suites.

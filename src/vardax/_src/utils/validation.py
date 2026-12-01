@@ -13,6 +13,7 @@ import einx
 import gaussx
 import jax
 import jax.numpy as jnp
+from diagnostix.skill import calibration_ranks
 from jaxtyping import Array, Float, Int, PRNGKeyArray
 
 from vardax._src.errors import MissingInputError, ShapeError
@@ -193,21 +194,25 @@ def simulation_based_calibration(
     key: PRNGKeyArray,
     n_runs: int = 200,
     n_samples: int = 200,
-) -> Int[Array, " n_runs"]:
-    """Rank histogram of true draws within posterior samples (Talts et al. 2018).
+) -> Int[Array, "n_runs n_state"]:
+    """Rank of each state component among its posterior samples (Talts et al. 2018).
 
-        rankₙ = |{e : ‖x⁽ᵉ⁾‖₂ < ‖xₙ‖₂}|,   x⁽ᵉ⁾ ~ q(x ∣ yₙ; ν),   xₙ ~ p(x)
+        rankₙ,ᵈ = |{e : x⁽ᵉ⁾_d < xₙ,d}|,   x⁽ᵉ⁾ ~ q(x ∣ yₙ; ν),   xₙ ~ p(x)
 
-    with n indexing the ``n_runs`` independent runs and e the ``n_samples`` posterior
-    samples. A well-calibrated posterior produces uniformly distributed ranks over
-    ``[0, n_samples]``; bumps near the edges mean over-confident, a bump at the centre
-    means under-confident.
+    with n indexing the ``n_runs`` independent runs, e the ``n_samples`` posterior
+    samples and d the components of the state, flattened to ``n_state``. A
+    well-calibrated posterior produces uniformly distributed ranks over
+    ``[0, n_samples]`` in every column; bumps near the edges mean over-confident, a
+    bump at the centre means under-confident. Ranking each component, not a norm of
+    the state, lets a posterior that is wrong in sign fail. The ranks come from
+    ``diagnostix.skill.calibration_ranks``; ``diagnostix.skill.rank_uniformity``
+    gives the Kolmogorov–Smirnov statistic of one column.
 
     Algorithm:
         1. For each run, split the key into prior, observation and posterior keys.
         2. Draw xₙ from the prior, simulate yₙ and draw the posterior samples x⁽ᵉ⁾.
-        3. Reduce xₙ and every sample to its ℓ₂ norm.
-        4. Record how many sample norms fall below the norm of xₙ.
+        3. Flatten xₙ and every sample to ``n_state`` components.
+        4. Record, per component, how many samples fall below xₙ.
 
     Args:
         sample_posterior: ``(y, key, n) -> Array`` of posterior samples with
@@ -220,11 +225,12 @@ def simulation_based_calibration(
         n_samples: Posterior samples per run (defines the rank histogram resolution).
 
     Returns:
-        Integer ranks in ``[0, n_samples]``, one per run.
+        Integer ranks in ``[0, n_samples]``, one row per run and one column per
+        component of the flattened state.
 
     Examples:
         Ranks of the truth among samples drawn around the observation lie in
-        ``[0, n_samples]``:
+        ``[0, n_samples]``, one per run and component:
 
         >>> import jax
         >>> import jax.numpy as jnp
@@ -241,7 +247,7 @@ def simulation_based_calibration(
         ...     n_samples=10,
         ... )
         >>> ranks.shape, bool(jnp.all((ranks >= 0) & (ranks <= 10)))
-        ((6,), True)
+        ((6, 2), True)
 
         A posterior that ignores the data puts the truth below every sample, so
         every rank is zero:
@@ -259,7 +265,7 @@ def simulation_based_calibration(
         True
 
         An [`AmortizedPosterior`][vardax.AmortizedPosterior] plugs in through a
-        one-element batch:
+        one-element batch, and a state of shape ``(2, 3)`` gives six components:
 
         >>> key = jax.random.PRNGKey(1)
         >>> amortized = vdx.AmortizedPosterior(
@@ -281,7 +287,7 @@ def simulation_based_calibration(
         ...     n_samples=5,
         ... )
         >>> ranks.shape
-        (4,)
+        (4, 6)
 
     References:
         Talts, Betancourt, Simpson, Vehtari & Gelman (2018). "Validating Bayesian
@@ -297,16 +303,13 @@ def simulation_based_calibration(
         observation = simulate_obs(true_state, obs_key)
         # x⁽ᵉ⁾ ~ q(x ∣ yₙ; ν)
         samples = sample_posterior(observation, posterior_key, n_samples)
-        # ‖xₙ‖₂ is the scalar reduction the rank compares
-        true_norm = float(jnp.linalg.norm(true_state))
-        # ‖x⁽ᵉ⁾‖₂² over every state dimension of each sample
-        squared_norms = einx.sum("member [s...]", samples**2)
-        # ‖x⁽ᵉ⁾‖₂
-        sample_norms = jnp.sqrt(squared_norms)
-        # rankₙ = |{e : ‖x⁽ᵉ⁾‖₂ < ‖xₙ‖₂}|
-        rank = int(jnp.sum(sample_norms < true_norm))
-        ranks.append(rank)
-    return jnp.asarray(ranks, dtype=jnp.int32)
+        # xₙ and x⁽ᵉ⁾ flattened to D components
+        truth = einx.rearrange("s... -> (s...)", true_state)  # (D,)
+        draws = einx.rearrange("member s... -> member (s...)", samples)  # (E, D)
+        # rankₙ,ᵈ = |{e : x⁽ᵉ⁾_d < xₙ,d}|, whole numbers in a floating dtype
+        run_ranks = calibration_ranks(draws, truth, member_axis=0)  # (D,)
+        ranks.append(run_ranks)
+    return jnp.stack(ranks).astype(jnp.int32)
 
 
 def _marginal_std(cov_op: Any, ref: Float[Array, ...]) -> Float[Array, ...]:
