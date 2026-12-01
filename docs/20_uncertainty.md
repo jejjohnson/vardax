@@ -154,8 +154,8 @@ def fast_mean_map(obs: Float[Array, " n"]) -> Float[Array, " n"]:
 
 
 # today (vardax)
-# rank of ‖x‖ among ‖x⁽ᵉ⁾‖, x⁽ᵉ⁾ ~ q(x | y), y ~ p(y | x), x ~ p(x)
-ranks = vdx.simulation_based_calibration(  # → (N_runs,)
+# rank of xᵈ among x⁽ᵉ⁾ᵈ, x⁽ᵉ⁾ ~ q(x | y), y ~ p(y | x), x ~ p(x)
+ranks = vdx.simulation_based_calibration(  # → (N_runs, D_x)
     sample_posterior,
     sample_prior,
     simulate_obs,
@@ -163,8 +163,8 @@ ranks = vdx.simulation_based_calibration(  # → (N_runs,)
     n_runs=100,
     n_samples=50,
 )
-# rank counts in five bins of [0, 50]
-rank_counts, _ = jnp.histogram(ranks, bins=5, range=(0, 50))  # (N_runs,) → (5,)
+# rank counts in five bins of [0, 50], pooled over the components
+rank_counts, _ = jnp.histogram(ranks, bins=5, range=(0, 50))  # (N_runs, D_x) → (5,)
 print(rank_counts)
 
 # user
@@ -195,7 +195,7 @@ vdx.assert_posterior_agreement(fast, oracle, tolerance_sigma=1.0)
 vdx.assert_adjoint_calibrated(fast_mean_map, posterior_mean, obs, key=key_probe)
 ```
 
-It prints the rank counts `[24. 12. 19. 23. 22.]`, roughly flat for 100 runs, and both assertions pass silently.
+It prints the rank counts `[36. 39. 36. 41. 48.]`, roughly flat for the 200 ranks of 100 runs and two components, and both assertions pass silently.
 
 Run simulation-based calibration before believing any posterior; if
 the rank histogram is not uniform, the reported uncertainty is

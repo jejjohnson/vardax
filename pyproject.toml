@@ -1,6 +1,6 @@
 [project]
 name = "vardax"
-version = "0.3.10"
+version = "0.4.0"
 description = "JAX-native data assimilation inference — seven peer analysis methods (BLUE/OI, 3DVar, 4DVar strong/weak/incremental, 4DVarNet, AmortizedPosterior)"
 authors = [
     { name = "Juan Emmanuel Johnson", email = "jemanjohnson34@gmail.com" },
@@ -48,6 +48,8 @@ dependencies = [
     "integrix",
     "pipekit-ops",
     "pipekit-cycle",
+    # simulation_based_calibration ranks each component with diagnostix.skill.calibration_ranks.
+    "diagnostix>=0.0.11",
 ]
 
 [project.urls]
@@ -110,6 +112,8 @@ packages = ["src/vardax"]
 [dependency-groups]
 test = [
     "pytest>=8.0.0",
+    # tests/test_six_step_validation.py takes the KS p-value from scipy.stats.kstwo.
+    "scipy>=1.14",
     # tests/conftest.py checks every jaxtyping annotation at runtime.
     "beartype>=0.18",
     # property-based invariants in the forward test suites.
@@ -268,8 +272,15 @@ integrix = { git = "https://github.com/jejjohnson/integrix", tag = "v0.0.11" }
 # pipekit is pinned by release tag: following its main broke CI when 0.2.0 moved
 # the core into pipekit-ops. All five share one tag: workspace members point at
 # each other at the same commit, so per-package tags give uv conflicting URLs.
-pipekit-ops = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-ops", tag = "pipekit-array-v0.3.0" }
-pipekit-cycle = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-cycle", tag = "pipekit-array-v0.3.0" }
-pipekit-jax = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-jax", tag = "pipekit-array-v0.3.0" }
-pipekit-experiment = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-experiment", tag = "pipekit-array-v0.3.0" }
-pipekit-train = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-train", tag = "pipekit-array-v0.3.0" }
+# simulation_based_calibration (jejjohnson/vardax#323). The first diagnostix release with
+# calibration_ranks is not tagged yet, so this is a commit on its main.
+diagnostix = { git = "https://github.com/jejjohnson/diagnostix", tag = "v0.0.11" }
+# diagnostix needs these two, which are not on PyPI either; the tags are its own.
+gridax = { git = "https://github.com/jejjohnson/gridax", subdirectory = "packages/gridax", tag = "gridax-v0.4.0" }
+geophysix = { git = "https://github.com/jejjohnson/geophysix", tag = "v0.0.11" }
+pipekit-array = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-array", tag = "pipekit-evaluate-v0.4.1" }
+pipekit-ops = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-ops", tag = "pipekit-evaluate-v0.4.1" }
+pipekit-cycle = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-cycle", tag = "pipekit-evaluate-v0.4.1" }
+pipekit-jax = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-jax", tag = "pipekit-evaluate-v0.4.1" }
+pipekit-experiment = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-experiment", tag = "pipekit-evaluate-v0.4.1" }
+pipekit-train = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-train", tag = "pipekit-evaluate-v0.4.1" }
