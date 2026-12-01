@@ -184,17 +184,22 @@ def plot_reconstruction_comparison(
     masked_input: np.ndarray,
     reconstruction: np.ndarray,
     *,
+    mask: np.ndarray | None = None,
     sample_idx: int = 0,
 ) -> tuple[Figure, np.ndarray]:
     """Side-by-side comparison of target, masked input, and reconstruction.
 
     Draws three panels (time on the x-axis, feature on the y-axis) for one
-    batch element.
+    batch element, on one colour scale taken from the target, with a shared
+    colour bar. Missing observations, where ``mask`` is 0 or the input is NaN,
+    are drawn white, so the panel shows what the model has to fill in.
 
     Args:
         target: Ground-truth states, indexed ``[batch, time, feature]``.
         masked_input: Masked / noisy observations, same layout.
         reconstruction: Model reconstruction, same layout.
+        mask: Observation mask, same layout, 1 where observed and 0 where
+            missing. ``None`` treats NaN entries of ``masked_input`` as missing.
         sample_idx: Which batch element to visualize.
 
     Returns:
@@ -216,23 +221,51 @@ def plot_reconstruction_comparison(
         ...     truth, truth, truth, sample_idx=1
         ... )
         >>> axes[1].get_title()
-        'Masked input'
+        'Observations (white: missing)'
+
+        With a mask, the unobserved time steps (here every other one) are left
+        out of the observation panel:
+
+        >>> mask = np.ones_like(truth)
+        >>> mask[:, ::2] = 0
+        >>> fig, axes = vdx.plot_reconstruction_comparison(
+        ...     truth, truth, truth, mask=mask
+        ... )
+        >>> image = axes[1].images[0].get_array()  # (feature, time)
+        >>> missing = np.ma.getmaskarray(image)
+        >>> bool(missing[:, ::2].all()), bool(missing[:, 1::2].any())
+        (True, False)
     """
     # lazy: matplotlib is a soft dependency
     import matplotlib.pyplot as plt
 
-    fig, axes = plt.subplots(1, 3, figsize=(12, 4))
+    observed = np.asarray(masked_input[sample_idx], dtype=float)
+    if mask is not None:
+        observed = np.where(np.asarray(mask[sample_idx]) > 0, observed, np.nan)
+    truth = np.asarray(target[sample_idx], dtype=float)
+    vmin, vmax = float(np.nanmin(truth)), float(np.nanmax(truth))
+    cmap = plt.get_cmap("viridis").with_extremes(bad="white")
+
+    fig, axes = plt.subplots(1, 3, figsize=(12, 4), layout="constrained")
     data = [
-        (target[sample_idx], "Target"),
-        (masked_input[sample_idx], "Masked input"),
-        (reconstruction[sample_idx], "Reconstruction"),
+        (truth, "Target"),
+        (observed, "Observations (white: missing)"),
+        (np.asarray(reconstruction[sample_idx], dtype=float), "Reconstruction"),
     ]
-    for ax, (panel, title) in zip(axes, data, strict=False):
-        ax.imshow(panel.T, aspect="auto", origin="lower")
+    for ax, (panel, title) in zip(axes, data, strict=True):
+        image = ax.imshow(
+            np.ma.masked_invalid(panel.T),
+            aspect="auto",
+            origin="lower",
+            cmap=cmap,
+            vmin=vmin,
+            vmax=vmax,
+            interpolation="nearest",
+        )
         ax.set_title(title)
         ax.set_xlabel("time")
         ax.set_ylabel("feature")
-    fig.tight_layout()
+    fig.colorbar(image, ax=axes, shrink=0.9)
     return fig, axes
 
 
