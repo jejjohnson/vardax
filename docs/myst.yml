@@ -103,6 +103,7 @@ project:
         - file: design/pipekit_composition.md
         - file: design/posterior.md
         - file: design/latent_da.md
+        - file: design/learned_descent.md
         - title: API
           children:
             - file: design/api/README.md
