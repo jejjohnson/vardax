@@ -39,6 +39,8 @@ $$\vect{x}^{(i+1)} = \vect{x}^{(i)} - \alpha \Delta\vect{x}^{(i)}, \text{ with }
 where $\mathcal{J}$ is the cost [](#eq-4dvarnet-cost), $g_\text{mod}$ is a small neural network (ConvLSTM, MLP, or attention) with parameters $\gvect{\theta}_\text{mod}$, $\vect{c}^{(i)}$ is its recurrent carry, $\alpha > 0$ is the step size on the state, and $N_\text{iter}$ is the number of solver steps. The network sees the current gradient and decides how to step, so it can learn momentum, adaptive step sizes, or problem-specific preconditioning that hand-coded solvers don't capture.
 Here $\Delta\vect{x}^{(i)} \in \mathbb{R}^{D_x}$, and the carry $\vect{c}^{(i)}$ holds a hidden and a cell tensor with `hidden_dim` channels per cell.
 
+[Chapter 24](24_learned_descent.md) writes this iteration as one update rule, $(\Delta\vect{x}, \vect{c}') = g_\theta(\nabla_{\vect{x}} \mathcal{J}, \vect{x}, \vect{c})$ with $\vect{x} \leftarrow \vect{x} + \Delta\vect{x}$, of which the ConvLSTM is one case and gradient descent, momentum and Adam are others, and compares them on the same budget; in that form the default rule of `FourDVarNet1D` and `FourDVarNet2D` is $\Delta\vect{x} = -\alpha \mat{W}_\text{out} * \vect{h}'$.
+
 After $N_\text{iter}$ iterations the analysis is $\vect{x}^\star = \vect{x}^{(N_\text{iter})}$. The whole pipeline (forward, gradient, modulator, update) is differentiable end-to-end.
 
 ## Training
