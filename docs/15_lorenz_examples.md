@@ -37,6 +37,9 @@ import lineax as lx
 import optimistix as optx
 import vardax as vdx
 from jaxtyping import Array, Float
+from pipekit_train import ArrayDataset, TrainingLoop
+from pipekit_train.backends.equinox import EquinoxModelOp
+from vardax.adapters.pipekit_train import ReconTask
 
 # Shapes: N_sim = 5,001 saved times; D_x = 3 state components
 
@@ -236,10 +239,10 @@ wings because the static prior doesn't know about the dynamics.
 ### `FourDVarNet` for the learned-prior comparison
 
 Train a small AE prior on short patches of the training trajectory.
-Two epochs of `vardax.examples.fit_demo` only show the plumbing; notebook 03 trains it properly.
+Two epochs of pipekit-train's `TrainingLoop` only show the plumbing; notebook 03 trains it properly.
 
 ```{code-block} python
-:caption: Trains the learned-prior solver of [](#eq-4dvarnet-cost) and [](#eq-4dvarnet-update) on the loss [](#eq-4dvarnet-loss) for two epochs.
+:caption: Trains the learned-prior solver of [](#eq-4dvarnet-cost) and [](#eq-4dvarnet-update) on the loss [](#eq-4dvarnet-loss) for two epochs with pipekit-train.
 :label: code-lorenz-l63-4dvarnet
 # Shapes: N_patch = 32 patches; N_batch = 8 patches per batch;
 #         T_patch = 19 steps, so T_patch + 1 = 20 times per patch; D_x = D_y = 3
@@ -256,16 +259,10 @@ train_patches = masks.regular_mask(train_patches, variable="state", obs_interval
 train_patches = noise.add_gaussian_noise(
     train_patches, variable="state", sigma=1.0, name="obs"
 )
-train_batches = []
-for start in range(0, 32, 8):
-    batch_patches = train_patches.isel(  # → (N_batch, T_patch + 1, D_x)
-        patch=slice(start, start + 8)
-    )
-    # today (vardax._src.utils)
-    train_batch = preprocessing.xr_to_batch1d(  # → (N_batch, T_patch + 1, D_x)
-        batch_patches
-    )
-    train_batches.append(train_batch)
+# today (vardax._src.utils)
+train_windows = preprocessing.xr_to_batch1d(  # (N_patch, T_patch + 1, D_x)
+    train_patches
+)
 
 # today (vardax)
 # builds a BilinAEPrior1D prior and a ConvLSTM RecurrentRule
@@ -279,14 +276,21 @@ net = vdx.FourDVarNet1D(
     solver_adjoint=vdx.OneStepAdjoint(),
     key=key_net,
 )
-# today (vardax.examples)
-# θ⋆ = argmin_θ ∑ ‖x̂(y; θ) − x‖², Adam, two epochs
-net, train_losses, _ = vdx.examples.fit_demo(
-    net, train_batches, n_epochs=2, verbose=False
-)
+# today (pipekit_train)
+# θ⋆ = argmin_θ ∑ ‖x̂(y; θ) − x‖², Adam on N_batch = 8 patches, two epochs
+trained, _ = TrainingLoop(
+    EquinoxModelOp(net),
+    ArrayDataset(train_windows, train_windows.target),
+    task=ReconTask(),
+    optimizer_config={"name": "adam", "lr": 1e-3},
+    max_steps=2 * 32 // 8,
+    batch_size=8,
+).run()
+net = trained.module
 # today (vardax)
 # x̂ = x^(N_iter) after N_iter = 15 unrolled solver steps
-net_analysis = net(train_batches[0])  # (N_batch, T_patch + 1, D_x)
+first = jax.tree.map(lambda leaf: leaf[:8], train_windows)
+net_analysis = net(first)  # (N_batch, T_patch + 1, D_x)
 print(net_analysis.shape)
 ```
 

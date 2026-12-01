@@ -318,7 +318,7 @@ src/vardax/
 ├── adjoints.py   ← vardax.adjoints: the optimistix adjoints and to_optimistix_adjoint
 ├── amortized.py  ← vardax.amortized: encoders, heads and AmortizedPosterior
 ├── cycle.py      ← vardax.cycle: VarDACycle and VarSmootherCycle
-├── examples.py   ← vardax.examples: demo helpers and reference residuals
+├── examples.py   ← vardax.examples: reference residuals
 └── _src/         ← the implementation, private
 docs/             ← 23 maths chapters, the API reference, design docs, 17 tutorials
 tests/            ← unit, slow and integration tiers

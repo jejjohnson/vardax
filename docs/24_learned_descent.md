@@ -45,10 +45,11 @@ The tracks are simulated as three mesoscale waves of 100 to 300 km wavelength an
 ```{code-block} python
 :caption: Simulates along-track sea-surface-height anomalies with a third of the points observed, builds the cost of each track, and solves for its exact minimiser.
 :label: code-ld-problem
-import equinox as eqx
 import jax
 import jax.numpy as jnp
 import optax
+from pipekit_train import ArrayDataset, TrainingLoop
+from pipekit_train.backends.equinox import EquinoxModelOp
 
 import vardax as vdx
 
@@ -254,27 +255,30 @@ budget = 5
 learned = vdx.RecurrentRule.init(
     1, 8, 1, key=jax.random.PRNGKey(2), cell="gru", step_size=step_size, kernel_size=5
 )
-optimiser = optax.adam(3e-3)
-opt_state = optimiser.init(eqx.filter(learned, eqx.is_array))
 
 
 # user
-@eqx.filter_jit
-def train_step(rule, opt_state):
-    """One Adam step on ℒ(θ) = mean ‖x⁽ᴷ⁾(θ) − x_true‖²."""
+class TrackLoss:
+    """ℒ(θ) = mean ‖x⁽ᴷ⁾(θ) − x_true‖² over a batch of tracks."""
 
-    def loss(r):
-        analysis = solve_tracks(r, train_obs, train_mask, budget)
-        return jnp.mean((analysis - train_truth) ** 2)
-
-    value, grads = eqx.filter_value_and_grad(loss)(rule)
-    updates, opt_state = optimiser.update(grads, opt_state, rule)
-    return eqx.apply_updates(rule, updates), opt_state, value
+    def loss_fn(self, rule, batch, key):
+        (obs, mask), truth = batch
+        loss = jnp.mean((solve_tracks(rule, obs, mask, budget) - truth) ** 2)
+        return loss, {"loss": loss}
 
 
 untrained = rmse_cm(solve_tracks(learned, test_obs, test_mask, budget), test_truth)
-for _ in range(150):
-    learned, opt_state, _ = train_step(learned, opt_state)
+# today (pipekit_train)
+# θ ← 150 Adam steps on ℒ(θ), every training track at each step
+fitted, _ = TrainingLoop(
+    EquinoxModelOp(learned),
+    ArrayDataset((train_obs, train_mask), train_truth),  # one row per track
+    task=TrackLoss(),
+    optimizer_config={"name": "adam", "lr": 3e-3},
+    max_steps=150,
+    batch_size=train_truth.shape[0],
+).run()
+learned = fitted.module
 trained = rmse_cm(solve_tracks(learned, test_obs, test_mask, budget), test_truth)
 print(f"recurrent rule before training: {untrained:.2f} cm after {budget} iterations")
 print(f"recurrent rule after training:  {trained:.2f} cm after {budget} iterations")
