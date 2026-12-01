@@ -24,7 +24,7 @@ class DescentState(eqx.Module):
 
         (x⁽ⁱ⁾, c⁽ⁱ⁾, i)
 
-    Args:
+    Attributes:
         x: The iterate x⁽ⁱ⁾.
         carry: The rule's carry c⁽ⁱ⁾ (``None`` for gradient descent).
         step: The iteration index i.
