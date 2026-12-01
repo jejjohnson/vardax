@@ -9,11 +9,11 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
+from diagnostix.skill import calibration_ranks
 import einx
 import gaussx
 import jax
 import jax.numpy as jnp
-from diagnostix.skill import calibration_ranks
 from jaxtyping import Array, Float, Int, PRNGKeyArray
 
 from vardax._src.errors import MissingInputError, ShapeError
