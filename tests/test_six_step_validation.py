@@ -183,7 +183,7 @@ def _sbc_pvalue(sign: float, *, n_runs: int = 300, n_samples: int = 99) -> float
         n_samples=n_samples,
     )
     jitter = np.random.default_rng(0).uniform(size=ranks.shape)
-    result = rank_uniformity(np.asarray(ranks), n_samples, jitter, axis=0)
+    result = rank_uniformity(np.asarray(ranks), n_samples, jitter)
     return float(stats.kstwo.sf(float(result.statistic[0]), result.n_cases))
 
 

@@ -49,7 +49,7 @@ dependencies = [
     "pipekit-ops",
     "pipekit-cycle",
     # simulation_based_calibration ranks each component with diagnostix.skill.calibration_ranks.
-    "diagnostix",
+    "diagnostix>=0.0.11",
 ]
 
 [project.urls]
@@ -274,13 +274,13 @@ integrix = { git = "https://github.com/jejjohnson/integrix", tag = "v0.0.11" }
 # each other at the same commit, so per-package tags give uv conflicting URLs.
 # simulation_based_calibration (jejjohnson/vardax#323). The first diagnostix release with
 # calibration_ranks is not tagged yet, so this is a commit on its main.
-diagnostix = { git = "https://github.com/jejjohnson/diagnostix", rev = "f8b0ef76231af30d155e16194fff73112cb8686c" }
+diagnostix = { git = "https://github.com/jejjohnson/diagnostix", tag = "v0.0.11" }
 # diagnostix needs these two, which are not on PyPI either; the tags are its own.
-gridax = { git = "https://github.com/jejjohnson/gridax", subdirectory = "packages/gridax", tag = "gridax-v0.3.4" }
-geophysix = { git = "https://github.com/jejjohnson/geophysix", tag = "v0.0.10" }
-pipekit-array = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-array", tag = "pipekit-array-v0.3.0" }
-pipekit-ops = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-ops", tag = "pipekit-array-v0.3.0" }
-pipekit-cycle = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-cycle", tag = "pipekit-array-v0.3.0" }
-pipekit-jax = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-jax", tag = "pipekit-array-v0.3.0" }
-pipekit-experiment = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-experiment", tag = "pipekit-array-v0.3.0" }
-pipekit-train = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-train", tag = "pipekit-array-v0.3.0" }
+gridax = { git = "https://github.com/jejjohnson/gridax", subdirectory = "packages/gridax", tag = "gridax-v0.4.0" }
+geophysix = { git = "https://github.com/jejjohnson/geophysix", tag = "v0.0.11" }
+pipekit-array = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-array", tag = "pipekit-evaluate-v0.4.1" }
+pipekit-ops = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-ops", tag = "pipekit-evaluate-v0.4.1" }
+pipekit-cycle = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-cycle", tag = "pipekit-evaluate-v0.4.1" }
+pipekit-jax = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-jax", tag = "pipekit-evaluate-v0.4.1" }
+pipekit-experiment = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-experiment", tag = "pipekit-evaluate-v0.4.1" }
+pipekit-train = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-train", tag = "pipekit-evaluate-v0.4.1" }
