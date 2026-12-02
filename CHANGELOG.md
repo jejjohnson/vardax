@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.5.0](https://github.com/jejjohnson/vardax/compare/v0.4.0...v0.5.0) (2026-12-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* **math:** ConvLSTMGradMod1D/2D, LSTMState1D/2D, SolverState1D/2D, init_solver_state_1d/2d, solver_step_1d/2d, solve_4dvarnet_1d/2d and one_step_solve_4dvarnet_1d/2d are removed; use RecurrentRule, DescentState, descent_step and learned_descent. GradModulator updates are now added (x + Δx) and a rule takes one window.
+* **grad_mod:** ConvLSTMGradMod1D/2D, LSTMState1D/2D, SolverState1D/2D, init_solver_state_1d/2d, solver_step_1d/2d, solve_4dvarnet_1d/2d and one_step_solve_4dvarnet_1d/2d are removed; use RecurrentRule, DescentState, descent_step and learned_descent. GradModulator updates are now added (x + Δx) and a rule takes one window.
+
+### Features
+
+* **adapters:** ReconTask, PriorTask and AmortizedNLLTask for pipekit-train's TrainingLoop ([#331](https://github.com/jejjohnson/vardax/issues/331)) ([43bfc9d](https://github.com/jejjohnson/vardax/commit/43bfc9d46e1a96b81508698459ff9eaa282a4980))
+* **basis:** add ModelErrorBasis.ar1, a coloured prior in time from an AR(1) correlation ([#335](https://github.com/jejjohnson/vardax/issues/335)) ([b060a16](https://github.com/jejjohnson/vardax/commit/b060a1684d0b5a68af7814ad199a1b215313dd8c))
+* **grad_mod:** learned descent, one update rule for the 4DVarNet inner solver ([#327](https://github.com/jejjohnson/vardax/issues/327)) ([1eceabf](https://github.com/jejjohnson/vardax/commit/1eceabfa237cb3601d647abf72a08404f5225893))
+
+
+### Documentation
+
+* **math:** chapter 24, learned descent on an along-track SSH gap fill ([#328](https://github.com/jejjohnson/vardax/issues/328)) ([45a52cd](https://github.com/jejjohnson/vardax/commit/45a52cd0a9e8852f657491e7ae5b9e9966017071))
+
 ## [0.4.0](https://github.com/jejjohnson/vardax/compare/v0.3.10...v0.4.0) (2026-12-01)
 
 
