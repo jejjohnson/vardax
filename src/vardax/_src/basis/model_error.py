@@ -9,9 +9,10 @@ from __future__ import annotations
 import einx
 import equinox as eqx
 import jax.numpy as jnp
-from jaxtyping import Array, Float
+from jaxtyping import Array, ArrayLike, Float
+import numpy as np
 
-from vardax._src.errors import ShapeError
+from vardax._src.errors import ConfigurationError, ShapeError
 
 
 class ModelErrorBasis(eqx.Module):
@@ -70,6 +71,127 @@ class ModelErrorBasis(eqx.Module):
     spatial: Float[Array, "N P"]
     temporal_variance: Float[Array, " C"]
     spatial_variance: Float[Array, " P"]
+
+    @classmethod
+    def ar1(
+        cls,
+        n_steps: int,
+        *,
+        dt: float,
+        timescale: float,
+        variance: float,
+        spatial: Float[ArrayLike, "N P"],
+        spatial_variance: Float[ArrayLike, " P"],
+        n_modes: int | None = None,
+    ) -> ModelErrorBasis:
+        """Temporal modes and variances of a stationary AR(1) error.
+
+            η_k = ρ η_{k−1} + ξ_k,   ρ = exp(−Δt / τ)
+            (Σ_time)_kl = σ² ρ^|k − l|,   k, l = 1, …, T
+            Σ_time = V Λ Vᵀ,   χ = V[:, :C],   diag(Σ_time) ← diag(Λ)[:C]
+
+        The AR(1) process is the Ornstein–Uhlenbeck process sampled every Δt, with
+        correlation time τ and marginal variance σ². χ holds the C leading
+        eigenvectors of its covariance and ``temporal_variance`` their eigenvalues,
+        so χ Λ χᵀ = Σ_time when C = T, and the leading C keep the fraction
+        ∑_{c ≤ C} λ_c / (T σ²) of the variance. τ → 0 gives white noise,
+        Σ_time = σ² I, and τ → ∞ one constant mode, the bias. Σ_time is
+        decomposed once, in NumPy, because T is static.
+
+        Args:
+            n_steps: Model-error steps T of the window (its length − 1).
+            dt: Step Δt between two model errors, in the units of ``timescale``;
+                a Python or NumPy number, since the basis is built eagerly.
+            timescale: Correlation time τ > 0; ``float("inf")`` gives a bias. A
+                Python or NumPy number: the basis is not differentiable in τ.
+            variance: The temporal factor σ² of the covariance, a Python or
+                NumPy number. The model error at point n has variance
+                Var(η_k(s_n)) = σ² (Φ Σ_space Φᵀ)_nn, so only the product of σ²
+                and Σ_space has a scale: put the units on exactly one of them.
+            spatial: Spatial modes Φ, one column per mode.
+            spatial_variance: Diagonal of Σ_space.
+            n_modes: Temporal modes C to keep, the leading ones; all T if None.
+
+        Returns:
+            A basis with χ of shape ``(T, C)`` and Σ_time of shape ``(C,)``.
+
+        Raises:
+            ConfigurationError: If ``n_steps`` or ``n_modes`` is out of range, or
+                ``dt``, ``timescale`` or ``variance`` is not strictly positive.
+
+        Examples:
+            Six-hourly steps over a week with a two-day correlation time: eight of
+            the 28 modes keep 91 % of the variance.
+
+            >>> import jax.numpy as jnp
+            >>> import vardax as vdx
+            >>> basis = vdx.ModelErrorBasis.ar1(
+            ...     28,
+            ...     dt=21600.0,
+            ...     timescale=172800.0,
+            ...     variance=1.0,
+            ...     spatial=jnp.eye(4, 2),
+            ...     spatial_variance=jnp.ones(2),
+            ...     n_modes=8,
+            ... )
+            >>> basis.temporal.shape, basis.temporal_variance.shape
+            ((28, 8), (8,))
+            >>> print(f"{float(basis.temporal_variance.sum()) / 28:.2f}")
+            0.91
+
+            With every mode kept, χ Λ χᵀ is the AR(1) covariance σ² ρ^|k − l|:
+
+            >>> full = vdx.ModelErrorBasis.ar1(
+            ...     5,
+            ...     dt=1.0,
+            ...     timescale=2.0,
+            ...     variance=1.0,
+            ...     spatial=jnp.ones((1, 1)),
+            ...     spatial_variance=jnp.ones(1),
+            ... )
+            >>> chi, lam = full.temporal, full.temporal_variance
+            >>> covariance = chi @ jnp.diag(lam) @ chi.T
+            >>> print(f"{float(covariance[0, 1]):.4f}")  # ρ = exp(−1/2)
+            0.6065
+        """
+        if n_steps < 1:
+            raise ConfigurationError(f"n_steps must be at least 1; got {n_steps}.")
+        n_modes = n_steps if n_modes is None else n_modes
+        if not 1 <= n_modes <= n_steps:
+            raise ConfigurationError(
+                f"n_modes must be between 1 and n_steps={n_steps}; got {n_modes}."
+            )
+        for name, value in (
+            ("dt", dt),
+            ("timescale", timescale),
+            ("variance", variance),
+        ):
+            if not value > 0:
+                raise ConfigurationError(
+                    f"{name} must be strictly positive; got {value}."
+                )
+        # ρ = exp(−Δt / τ): 0 for τ → 0, 1 for τ → ∞
+        rho = float(np.exp(-dt / timescale))
+        # |k − l|
+        steps = np.arange(n_steps)
+        lag = np.abs(np.subtract.outer(steps, steps))
+        # Σ_time = σ² ρ^|k − l|, with 0⁰ = 1 on the diagonal
+        covariance = variance * rho**lag
+        # Σ_time = V Λ Vᵀ, eigenvalues ascending
+        eigenvalues, eigenvectors = np.linalg.eigh(covariance)
+        # the C leading pairs, largest first
+        order = np.argsort(eigenvalues)[::-1][:n_modes]
+        eigenvalues = np.clip(eigenvalues[order], 0.0, None)
+        eigenvectors = eigenvectors[:, order]
+        # sign of each mode fixed by a non-negative first entry, which is nonzero
+        # for 0 < ρ < 1 since Σ_time⁻¹ is an unreduced tridiagonal matrix
+        eigenvectors = eigenvectors * np.where(eigenvectors[0] < 0.0, -1.0, 1.0)
+        return cls(
+            temporal=jnp.asarray(eigenvectors),
+            spatial=jnp.asarray(spatial),
+            temporal_variance=jnp.asarray(eigenvalues),
+            spatial_variance=jnp.asarray(spatial_variance),
+        )
 
     @property
     def coefficient_shape(self) -> tuple[int, int]:
