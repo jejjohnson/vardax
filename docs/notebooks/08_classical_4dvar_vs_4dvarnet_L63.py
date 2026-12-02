@@ -30,9 +30,10 @@ import jax
 import jax.numpy as jnp
 import matplotlib.pyplot as plt
 
-import vardax
+from pipekit_train import ArrayDataset, History, TrainingLoop
+from pipekit_train.backends.equinox import EquinoxModelOp
+
 from vardax import (
-    Batch1D,
     BilinAEPrior1D,
     FourDVarNet1D,
     variational_cost,
@@ -40,6 +41,7 @@ from vardax import (
     decomposed_loss,
 )
 from vardax._src.utils.dynamical_systems import simulate_lorenz63
+from vardax.adapters.pipekit_train import PriorTask, ReconTask
 from vardax._src.utils.patches import trajectory_to_xr_dataset, extract_patches
 from vardax._src.utils.masks import regular_mask
 from vardax._src.utils.noise import add_gaussian_noise
@@ -83,25 +85,20 @@ print(f"Test batch shape: {batch_test.input.shape}")
 # so we can track the convergence trajectory.
 
 # %%
-import equinox as eqx
-import optax
-
 prior = BilinAEPrior1D(state_dim=N, latent_dim=8, n_time=T, key=jax.random.PRNGKey(5))
-pre_opt = optax.adam(1e-2)
-pre_state = pre_opt.init(eqx.filter(prior, eqx.is_array))
-
-
-@eqx.filter_jit
-def pretrain_step(prior, opt_state, x):
-    loss, grads = eqx.filter_value_and_grad(lambda p: jnp.mean((x - p(x)) ** 2))(prior)
-    updates, opt_state = pre_opt.update(grads, opt_state, prior)
-    return eqx.apply_updates(prior, updates), opt_state, loss
-
-
-for _ in range(300):
-    prior, pre_state, pre_loss = pretrain_step(prior, pre_state, batch_train.target)
-print(f"prior reconstruction MSE after pre-training: {float(pre_loss):.4f}")
-
+# θ̂_φ = argmin_θ mean((x − φ_θ(x))²) on clean windows, 300 Adam steps on mini-batches of 16
+pretrain_history = History()
+pretrained, _ = TrainingLoop(
+    EquinoxModelOp(prior),
+    ArrayDataset(batch_train.target, batch_train.target),
+    task=PriorTask(),
+    optimizer_config={"name": "adam", "lr": 1e-2},
+    max_steps=300,
+    batch_size=16,
+    callbacks=(pretrain_history,),
+).run()
+prior = pretrained.module
+print(f"prior reconstruction MSE after pre-training: {float(jnp.mean((batch_train.target - prior(batch_train.target)) ** 2)):.4f}")
 
 # Initialise x from masked observations
 x_classical = batch_test.input * batch_test.mask
@@ -142,13 +139,19 @@ model = FourDVarNet1D(
     key=jax.random.PRNGKey(1),
 )
 
-model, train_losses, _ = vardax.examples.fit_demo(
-    model,
-    [batch_train],
-    n_epochs=10,
-    lr=1e-3,
-    verbose=False,
-)
+# θ̂ = argmin_θ mean((x̂_θ(y, m) − x)²), 500 Adam steps on mini-batches of 16 windows
+history = History()
+trained, _ = TrainingLoop(
+    EquinoxModelOp(model),
+    ArrayDataset(batch_train, batch_train.target),
+    task=ReconTask(),
+    optimizer_config={"name": "adam", "lr": 1e-3},
+    max_steps=500,
+    batch_size=16,
+    callbacks=(history,),
+).run()
+model = trained.module
+train_losses = history.series("loss")[1]
 print(f"4DVarNet final train loss: {train_losses[-1]:.4f}")
 
 out_4dvarnet = model(batch_test)
@@ -168,8 +171,8 @@ axes[0].set_ylabel("Variational cost U(x)")
 axes[0].set_title("Classical 4DVar convergence")
 
 # 4DVarNet learning curve
-axes[1].semilogy(train_losses, color="tomato")
-axes[1].set_xlabel("Epoch")
+axes[1].semilogy(*history.series("loss"), color="tomato")
+axes[1].set_xlabel("Training step")
 axes[1].set_ylabel("Train loss")
 axes[1].set_title("4DVarNet learning curve")
 

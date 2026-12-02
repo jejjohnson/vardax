@@ -32,15 +32,16 @@
 import jax
 import jax.numpy as jnp
 import matplotlib.pyplot as plt
-import optax
+import equinox as eqx
+from pipekit_train import ArrayDataset, History, TrainingLoop
+from pipekit_train.backends.equinox import EquinoxModelOp
 
-import vardax
 from vardax import (
-    Batch1D,
     BilinAEPrior1D,
     FourDVarNet1D,
 )
 from vardax._src.utils.dynamical_systems import simulate_lorenz63
+from vardax.adapters.pipekit_train import PriorTask, ReconTask
 from vardax._src.utils.patches import trajectory_to_xr_dataset, extract_patches
 from vardax._src.utils.masks import regular_mask
 from vardax._src.utils.noise import add_gaussian_noise
@@ -85,28 +86,19 @@ print(f"Train: {batch_train.input.shape}, Test: {batch_test.input.shape}")
 B, T, N = batch_train.input.shape
 prior = BilinAEPrior1D(state_dim=N, latent_dim=8, n_time=T, key=jax.random.PRNGKey(10))
 
-import equinox as eqx
-
-pre_optimizer = optax.adam(1e-3)
-pre_opt_state = pre_optimizer.init(eqx.filter(prior, eqx.is_array))
-
-pretrain_losses = []
-n_pretrain_epochs = 20
-
-
-def pretrain_loss_fn(prior, x):
-    x_recon = prior(x)
-    return jnp.mean((x - x_recon) ** 2)
-
-
-for epoch in range(n_pretrain_epochs):
-    loss_val, grads = eqx.filter_value_and_grad(pretrain_loss_fn)(
-        prior, batch_train.target
-    )
-    updates, pre_opt_state = pre_optimizer.update(grads, pre_opt_state, prior)
-    prior = eqx.apply_updates(prior, updates)
-    pretrain_losses.append(float(loss_val))
-
+# θ̂_φ = argmin_θ mean((x − φ_θ(x))²) on clean windows, 300 Adam steps on mini-batches of 16
+pretrain_history = History()
+pretrained, _ = TrainingLoop(
+    EquinoxModelOp(prior),
+    ArrayDataset(batch_train.target, batch_train.target),
+    task=PriorTask(),
+    optimizer_config={"name": "adam", "lr": 1e-3},
+    max_steps=300,
+    batch_size=16,
+    callbacks=(pretrain_history,),
+).run()
+prior = pretrained.module
+pretrain_losses = pretrain_history.series("loss")[1]
 print(f"Pre-train final loss: {pretrain_losses[-1]:.6f}")
 
 # %% [markdown]
@@ -132,26 +124,29 @@ model_scratch = FourDVarNet1D(
 )
 
 # %% [markdown]
-# Train both models end-to-end for the same number of epochs.
+# Train both models end-to-end for the same number of steps.
 
 # %%
-n_finetune_epochs = 10
+N_FINETUNE = 200  # Adam steps on mini-batches of 16 windows, the same for both
 
-model_pretrained, metrics_pretrained, _ = vardax.examples.fit_demo(
-    model_pretrained,
-    [batch_train],
-    n_epochs=n_finetune_epochs,
-    lr=1e-3,
-    verbose=False,
-)
 
-model_scratch, metrics_scratch, _ = vardax.examples.fit_demo(
-    model_scratch,
-    [batch_train],
-    n_epochs=n_finetune_epochs,
-    lr=1e-3,
-    verbose=False,
-)
+def finetune(model):
+    """θ̂ = argmin_θ mean((x̂_θ(y, m) − x)²) from ``model``; returns the model and its history."""
+    history = History()
+    trained, _ = TrainingLoop(
+        EquinoxModelOp(model),
+        ArrayDataset(batch_train, batch_train.target),
+        task=ReconTask(),
+        optimizer_config={"name": "adam", "lr": 1e-3},
+        max_steps=N_FINETUNE,
+        batch_size=16,
+        callbacks=(history,),
+    ).run()
+    return trained.module, history
+
+
+model_pretrained, history_pretrained = finetune(model_pretrained)
+model_scratch, history_scratch = finetune(model_scratch)
 
 # %% [markdown]
 # ## 4. Compare learning curves and reconstruction quality
@@ -160,11 +155,9 @@ model_scratch, metrics_scratch, _ = vardax.examples.fit_demo(
 fig, axes = plt.subplots(1, 2, figsize=(12, 4))
 
 # Learning curves
-losses_pretrained = metrics_pretrained
-losses_scratch = metrics_scratch
-axes[0].plot(losses_pretrained, label="Pre-trained prior")
-axes[0].plot(losses_scratch, label="From scratch")
-axes[0].set_xlabel("Epoch")
+axes[0].semilogy(*history_pretrained.series("loss"), label="Pre-trained prior")
+axes[0].semilogy(*history_scratch.series("loss"), label="From scratch")
+axes[0].set_xlabel("Step")
 axes[0].set_ylabel("Train loss")
 axes[0].set_title("Learning curves")
 axes[0].legend()
@@ -186,7 +179,7 @@ axes[1].set_title("Reconstruction quality")
 for bar, val in zip(bars, [mse_pretrained, mse_scratch]):
     axes[1].text(
         bar.get_x() + bar.get_width() / 2.0,
-        bar.get_height() + 0.001,
+        bar.get_height() * 1.01,
         f"{val:.4f}",
         ha="center",
         va="bottom",

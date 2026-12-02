@@ -35,24 +35,25 @@ import jax
 import jax.numpy as jnp
 import matplotlib.pyplot as plt
 import numpy as np
+from pipekit_train import ArrayDataset, History, TrainingLoop
+from pipekit_train.backends.equinox import EquinoxModelOp
+import xarray as xr
 
-import vardax
 from vardax import (
-    Batch1D,
     BilinAEPrior1D,
     FourDVarNet1D,
     solve_4dvarnet_1d_fixedpoint,
 )
 from vardax._src.utils.dynamical_systems import simulate_lorenz63
-from vardax._src.utils.patches import trajectory_to_xr_dataset, extract_patches
 from vardax._src.utils.masks import regular_mask
 from vardax._src.utils.noise import add_gaussian_noise
+from vardax._src.utils.patches import extract_patches, trajectory_to_xr_dataset
 from vardax._src.utils.preprocessing import (
-    xr_to_batch1d,
     obs_interpolation_init,
+    xr_to_batch1d,
 )
-from vardax._src.utils.standardize import compute_scaler_params, apply_standardization
-import xarray as xr
+from vardax._src.utils.standardize import apply_standardization, compute_scaler_params
+from vardax.adapters.pipekit_train import ReconTask
 
 # %% [markdown]
 # ## 1. Simulate Lorenz-63 and build patches
@@ -128,13 +129,19 @@ model_unrolled = FourDVarNet1D(
     key=jax.random.PRNGKey(1),
 )
 
-model, train_losses, _ = vardax.examples.fit_demo(
-    model_unrolled,
-    [batch_train],
-    n_epochs=5,
-    lr=1e-3,
-    verbose=True,
-)
+# θ̂ = argmin_θ mean((x̂_θ(y, m) − x)²), 500 Adam steps on mini-batches of 16 windows
+history = History()
+trained, _ = TrainingLoop(
+    EquinoxModelOp(model_unrolled),
+    ArrayDataset(batch_train, batch_train.target),
+    task=ReconTask(),
+    optimizer_config={"name": "adam", "lr": 1e-3},
+    max_steps=500,
+    batch_size=16,
+    callbacks=(history,),
+).run()
+model = trained.module
+train_losses = history.series("loss")[1]
 print(f"Final unrolled train loss: {train_losses[-1]:.4f}")
 
 # %% [markdown]
@@ -150,7 +157,7 @@ print(f"Fixed-point output shape: {out_fp.shape}")
 # ## 5. Evaluate unrolled solver on test batch
 
 # %%
-# `fit_demo` returns a new (trained) Equinox module; `model_unrolled` is the
+# `trained.module` is the trained Equinox module; `model_unrolled` is the
 # untrained initialisation.
 out_unrolled = model(batch_test)
 print(f"Unrolled output shape: {out_unrolled.shape}")
