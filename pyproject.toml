@@ -94,7 +94,7 @@ persist = [
     "pipekit-experiment",
 ]
 train = [
-    "pipekit-train",
+    "pipekit-train[equinox]",
 ]
 all = [
     "vardax[data,viz,exp,jlab,examples,persist,train]",
@@ -129,6 +129,8 @@ test = [
     "xarray>=2024.0",
     "numpy>=1.26",
     "matplotlib>=3.9.0",
+    # tests/test_adapters.py trains a model in a pipekit-train TrainingLoop.
+    "pipekit-train[equinox]",
 ]
 lint = [
     "ruff>=0.8.0",
@@ -163,7 +165,9 @@ docs = [
     "cyclopts>=3.0",
     "loguru>=0.7.2",
     "ghp-import>=2.1.0",
-    # Runtime deps of the executed tutorial notebooks (docs/notebooks/).
+    # Runtime deps of the executed tutorial notebooks (docs/notebooks/), which
+    # train with pipekit-train's TrainingLoop.
+    "pipekit-train[equinox]",
     "matplotlib>=3.9.0",
     "xarray>=2024.0",
     "numpy>=1.26",
@@ -259,8 +263,11 @@ output = "reports/coverage.xml"
 [tool.uv]
 # geonnax requires functax as `functax[jax] @ git+...functax.git@v0.0.10`; uv allows
 # one URL per package, so hold the graph on the functax this package sources.
+# diagnostix v0.0.11 asks for pipekit-ops at pipekit-evaluate-v0.4.1; hold it on the
+# tag this package sources, for the same reason.
 override-dependencies = [
     "functax[jax] @ git+https://github.com/jejjohnson/functax@v0.0.13",
+    "pipekit-ops @ git+https://github.com/jejjohnson/pipekit@pipekit-train-v0.3.3#subdirectory=packages/pipekit-ops",
 ]
 
 [tool.uv.sources]
@@ -286,9 +293,9 @@ diagnostix = { git = "https://github.com/jejjohnson/diagnostix", tag = "v0.0.11"
 # diagnostix needs these two, which are not on PyPI either; the tags are its own.
 gridax = { git = "https://github.com/jejjohnson/gridax", subdirectory = "packages/gridax", tag = "gridax-v0.4.0" }
 geophysix = { git = "https://github.com/jejjohnson/geophysix", tag = "v0.0.11" }
-pipekit-array = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-array", tag = "pipekit-evaluate-v0.4.1" }
-pipekit-ops = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-ops", tag = "pipekit-evaluate-v0.4.1" }
-pipekit-cycle = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-cycle", tag = "pipekit-evaluate-v0.4.1" }
-pipekit-jax = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-jax", tag = "pipekit-evaluate-v0.4.1" }
-pipekit-experiment = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-experiment", tag = "pipekit-evaluate-v0.4.1" }
-pipekit-train = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-train", tag = "pipekit-evaluate-v0.4.1" }
+pipekit-array = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-array", tag = "pipekit-train-v0.3.3" }
+pipekit-ops = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-ops", tag = "pipekit-train-v0.3.3" }
+pipekit-cycle = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-cycle", tag = "pipekit-train-v0.3.3" }
+pipekit-jax = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-jax", tag = "pipekit-train-v0.3.3" }
+pipekit-experiment = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-experiment", tag = "pipekit-train-v0.3.3" }
+pipekit-train = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-train", tag = "pipekit-train-v0.3.3" }

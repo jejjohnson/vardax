@@ -756,9 +756,9 @@ training loops are example code; vardax ships the steps).
 | **AE + analysis (end-to-end)** | — | reconstruction loss on `model(batch)` | Backprop through `LatentThreeDVar` / `LatentStrongFourDVar`; the inner solve uses `optimistix.ImplicitAdjoint` so memory is bounded. |
 | **Latent dynamics $f_z$** | $g_\text{enc}, g_\text{dec}$ frozen | `∑_t ‖z_t − f_z^t(z_0)‖²` (one-step or rollout) | Trains the latent dynamics on encoded trajectories. |
 
-A new `VardaxLatentReconLoss` adapter wraps `pipekit_train.Loss` for
+A new `LatentReconTask` adapter, a `pipekit_train` task, covers
 the AE + analysis end-to-end case. It is identical to the existing
-`VardaxReconLoss` except that it asserts the model exposes `latent_map`
+`ReconTask` except that it asserts the model exposes `latent_map`
 (so we can log AE reconstruction error as a diagnostic).
 
 ---

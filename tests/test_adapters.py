@@ -4,31 +4,63 @@ from __future__ import annotations
 
 import importlib
 
+import jax
 import jax.numpy as jnp
 import pytest
 
 import vardax as vdx
 
 
-def _batch(target):
-    return vdx.Batch1D(
-        input=jnp.zeros((1, 1, 2)), mask=jnp.ones((1, 1, 2)), target=target
+def _model():
+    return vdx.FourDVarNet1D(
+        state_dim=4,
+        n_time=3,
+        latent_dim=2,
+        hidden_dim=3,
+        n_solver_steps=1,
+        key=jax.random.PRNGKey(0),
     )
 
 
-def test_recon_loss_is_the_mean_squared_error_to_the_target():
+def _batch(target, n=1):
+    return vdx.Batch1D(
+        input=jnp.zeros((n, 3, 4)), mask=jnp.ones((n, 3, 4)), target=target
+    )
+
+
+def test_recon_task_is_the_training_loss():
     pipekit_train = importlib.import_module("vardax.adapters.pipekit_train")
-    prediction = jnp.array([[[1.0, 3.0]]])
-    target = jnp.array([[[0.0, 1.0]]])
-
-    loss, metrics = pipekit_train.VardaxReconLoss()(prediction, _batch(target))
-
-    # mean((1, 2)²) = 5 / 2
-    assert jnp.allclose(loss, 2.5)
-    assert jnp.allclose(metrics["recon_mse"], 2.5)
+    batch = _batch(jnp.ones((1, 3, 4)))
+    loss, metrics = pipekit_train.ReconTask().loss_fn(
+        _model(), (batch, batch.target), None
+    )
+    assert jnp.allclose(loss, vdx.train_loss_fn(_model(), batch))
+    assert jnp.allclose(metrics["loss"], loss)
 
 
-def test_recon_loss_needs_a_target():
+def test_recon_task_needs_a_target():
     pipekit_train = importlib.import_module("vardax.adapters.pipekit_train")
-    with pytest.raises(vdx.MissingInputError, match="non-None `target`"):
-        pipekit_train.VardaxReconLoss()(jnp.zeros((1, 1, 2)), _batch(None))
+    batch = _batch(None)
+    with pytest.raises(vdx.MissingInputError, match="target"):
+        pipekit_train.ReconTask().loss_fn(_model(), (batch, None), None)
+
+
+def test_a_model_trains_in_a_training_loop():
+    pt = pytest.importorskip("pipekit_train")
+    equinox_backend = pytest.importorskip("pipekit_train.backends.equinox")
+    target = jax.random.normal(jax.random.PRNGKey(1), (8, 3, 4))
+    batch = vdx.Batch1D(input=target, mask=jnp.ones_like(target), target=target)
+    history = pt.History()
+    trained, _ = pt.TrainingLoop(
+        equinox_backend.EquinoxModelOp(_model()),
+        pt.ArrayDataset(batch, batch.target),
+        task=importlib.import_module("vardax.adapters.pipekit_train").ReconTask(),
+        optimizer_config={"name": "adam", "lr": 1e-2},
+        max_steps=20,
+        batch_size=4,
+        callbacks=(history,),
+    ).run()
+    _, losses = history.series("loss")
+    assert len(losses) == 20
+    assert losses[-1] < losses[0]
+    assert isinstance(trained.module, vdx.FourDVarNet1D)
