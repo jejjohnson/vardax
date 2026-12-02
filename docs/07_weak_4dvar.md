@@ -160,12 +160,12 @@ parameterisations:
 # today (vardax)
 # (Σ_η,t)_kl = σ² ρ^|k − l|,  ρ = exp(−Δt / τ),  six-hourly steps and τ = 2 days
 basis = vdx.ModelErrorBasis.ar1(
-    28, dt=21600.0, timescale=172800.0, variance=1e-14,
+    28, dt=21600.0, timescale=172800.0, variance=1.0,
     spatial=modes, spatial_variance=spectrum, n_modes=8,
 )  # χ: (T, C), Σ_time: (C,)
 ```
 
-The eight leading modes keep 91 % of the variance of the 28-step window. The basis goes to `WeakFourDVar(model_err_basis=basis)` like any other.
+Here `spectrum` carries the units of the model error, so σ² is 1: the variance at a point is σ² (Φ Σ_space Φᵀ)_nn, and the units go on one factor only. The eight leading modes keep 91 % of the variance of the 28-step window. The basis goes to `WeakFourDVar(model_err_basis=basis)` like any other.
 
 The choice of $\gmat{\Sigma}_\eta$ is the single most important tuning choice in weak-constraint 4DVar. Too tight, and the result reverts to strong; too loose, and the observations dominate the analysis to the exclusion of the dynamics.
 

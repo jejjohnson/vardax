@@ -100,10 +100,14 @@ class ModelErrorBasis(eqx.Module):
 
         Args:
             n_steps: Model-error steps T of the window (its length − 1).
-            dt: Step Δt between two model errors, in the units of ``timescale``.
-            timescale: Correlation time τ > 0; ``float("inf")`` gives a bias.
-            variance: Marginal variance σ² of each temporal coefficient, in
-                state-increment units squared per step.
+            dt: Step Δt between two model errors, in the units of ``timescale``;
+                a Python or NumPy number, since the basis is built eagerly.
+            timescale: Correlation time τ > 0; ``float("inf")`` gives a bias. A
+                Python or NumPy number: the basis is not differentiable in τ.
+            variance: The temporal factor σ² of the covariance, a Python or
+                NumPy number. The model error at point n has variance
+                Var(η_k(s_n)) = σ² (Φ Σ_space Φᵀ)_nn, so only the product of σ²
+                and Σ_space has a scale: put the units on exactly one of them.
             spatial: Spatial modes Φ, one column per mode.
             spatial_variance: Diagonal of Σ_space.
             n_modes: Temporal modes C to keep, the leading ones; all T if None.
