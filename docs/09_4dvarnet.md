@@ -93,11 +93,13 @@ Here $\vect{m}, \vect{y}, \vect{x} \in \mathbb{R}^{D_x}$ with $D_x = (T + 1) H W
 :caption: Trains a FourDVarNet2D, whose solver iterates [](#eq-4dvarnet-update) on the cost [](#eq-4dvarnet-cost), by minimising the reconstruction loss [](#eq-4dvarnet-loss) on travelling-wave windows.
 :label: code-4dvarnet-training
 import einx
-import equinox as eqx
 import jax
 import jax.numpy as jnp
-import optax
 import vardax as vdx
+from jaxtyping import Array, Float
+from pipekit_train import ArrayDataset, History, TrainingLoop
+from pipekit_train.backends.equinox import EquinoxModelOp
+from vardax.adapters.pipekit_train import ReconTask
 
 # Shapes: N_batch = 4 windows; T + 1 = 3 times; H = 8 rows; W = 8 columns
 
@@ -147,23 +149,25 @@ model = vdx.FourDVarNet2D(
     key=key_model,
 )
 
-# today (optax)
-optimizer = optax.adam(1e-3)
-# the trainable leaves (θ, θ_mod)
-params = eqx.filter(model, eqx.is_array)
-# today (optax)
-opt_state = optimizer.init(params)
-losses = []
-for _ in range(20):
-    # today (vardax)
-    # (θ, θ_mod) ← adam step on ℒ(θ, θ_mod) = mean((x⋆ − x_true)²)
-    model, opt_state, loss = vdx.train_step(model, batch, optimizer, opt_state)
-    losses.append(float(loss))
+# today (pipekit_train)
+# (θ, θ_mod) ← 20 Adam steps on ℒ(θ, θ_mod) = mean((x⋆ − x_true)²), all N_batch windows per step
+history = History()
+trained, _ = TrainingLoop(
+    EquinoxModelOp(model),
+    ArrayDataset(batch, batch.target),  # one row per window
+    task=ReconTask(),
+    optimizer_config={"name": "adam", "lr": 1e-3},
+    max_steps=20,
+    batch_size=4,
+    callbacks=(history,),
+).run()
+model = trained.module
+losses = history.series("loss")[1]
 print(f"loss {losses[0]:.3f} -> {losses[-1]:.3f}")
 ```
 
-It prints `loss 0.263 -> 0.217`.
-`train_step` is already wrapped in `eqx.filter_jit`, so the loop calls it directly.
+It prints `loss 0.247 -> 0.203`.
+`ReconTask` hands each step the whole batch of windows, which the model solves together, and its loss is `train_loss_fn`; `vdx.train_step` is the same step for a loop of one's own.
 
 After training, `model.as_analysis_step()` exposes the operational
 interface for `pipekit_cycle.DACycle`.
@@ -361,7 +365,7 @@ spread = lx.linear_solve(  # (N_batch, T + 1, H, W) → (N_batch, T + 1, H, W)
 print(spread.value.shape, int(spread.stats["num_steps"]))
 ```
 
-It prints `(1, 3, 8, 8) 7`.
+It prints `(1, 3, 8, 8) 11`.
 
 The Hessian uses the learned prior's curvature, which may be poorly conditioned away from the training manifold. Validate the posterior via the six-step cycle gates of chapter 14 (the posterior gate [](#eq-gate-posterior)): does the posterior diagonal agree with the spread of an ensemble of analyses from perturbed inputs?
 

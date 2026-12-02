@@ -233,7 +233,9 @@ Train a `FourDVarNet` ([chapter 9](09_4dvarnet.md)) on (observed, truth) patches
 ```{code-block} python
 :caption: Trains the learned-prior solver of [](#eq-4dvarnet-cost) and [](#eq-4dvarnet-update) on the loss [](#eq-4dvarnet-loss) and reconstructs the SSH window.
 :label: code-ssh-4dvarnet
-import optax
+from pipekit_train import TrainingLoop
+from pipekit_train.backends.equinox import EquinoxModelOp
+from vardax.adapters.pipekit_train import ReconTask
 
 # Shapes: S = 1 window; T + 1 = 10 times; N_lat = N_lon = 128
 
@@ -252,30 +254,19 @@ model = vdx.FourDVarNet2D(
     key=key_net,
 )
 
-# today (optax)
-optimizer = optax.adam(1e-3)
-trainable = eqx.filter(model, eqx.is_array)
-# today (optax)
-opt_state = optimizer.init(trainable)
-
-
-# user
-@eqx.filter_jit
-def step(
-    model: vdx.FourDVarNet2D, opt_state: optax.OptState, train_batch: vdx.Batch2D
-) -> tuple[vdx.FourDVarNet2D, optax.OptState, Float[Array, ""]]:
-    # today (vardax)
-    # θ ← θ − γ Adam(∇_θ ‖x̂(y; θ) − x‖²)
-    model, opt_state, loss = vdx.train_step(model, train_batch, optimizer, opt_state)
-    return model, opt_state, loss
-
-
-# Train on the OceanBench dataset
-# user; oceanbench_loader yields Batch2D
-for _ in range(100):
-    for train_batch in oceanbench_loader:
-        # user
-        model, opt_state, loss = step(model, opt_state, train_batch)
+# user; oceanbench_patches is a TrainingDataset whose rows are
+# (Batch2D window, target) pairs, such as an ArrayDataset of OceanBench patches
+# today (pipekit_train)
+# θ ← θ − γ Adam(∇_θ ‖x̂(y; θ) − x‖²), 100 epochs of 4 windows per step
+trained, _ = TrainingLoop(
+    EquinoxModelOp(model),
+    oceanbench_patches,
+    task=ReconTask(),
+    optimizer_config={"name": "adam", "lr": 1e-3},
+    max_steps=100 * len(oceanbench_patches) // 4,
+    batch_size=4,
+).run()
+model = trained.module
 
 # today (vardax)
 # x̂ = x^(N_iter) after N_iter = 15 solver steps

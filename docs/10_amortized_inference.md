@@ -105,9 +105,11 @@ import einx
 import equinox as eqx
 import jax
 import jax.numpy as jnp
-import optax
 import vardax as vdx
 from jaxtyping import Array, Float, PRNGKeyArray
+from pipekit_train import ArrayDataset, History, TrainingLoop
+from pipekit_train.backends.equinox import EquinoxModelOp
+from vardax.adapters.pipekit_train import AmortizedNLLTask
 
 # Shapes: N_batch = 64 simulated pairs; T + 1 = 1 time; N_Ωx = 4 grid cells;
 #         D_x = N_Ωx; D_c = 16 context
@@ -157,19 +159,33 @@ config = vdx.AmortizedConfig(head_type="regression", n_samples=64)
 # x ↦ q(x | y; ν), one encoder pass and one head pass
 model = vdx.AmortizedPosterior(encoder=encoder, head=head, config=config)
 
-# today (optax)
-optimizer = optax.adam(3e-3)
-# the trainable leaves ν
-params = eqx.filter(model, eqx.is_array)
-# today (optax)
-opt_state = optimizer.init(params)
-for batch_key in jax.random.split(key_train, 1000):
-    batch = simulate_batch(batch_key)
+
+
+# user
+def observe(states: Float[Array, "s t n"], key: PRNGKeyArray) -> vdx.Batch1D:
+    """Fresh noisy observations y = x + σ ε of a batch of states, fully observed."""
+    noise = jax.random.normal(key, states.shape)  # (N_batch, T + 1, N_Ωx)
+    obs = states + obs_std * noise  # (N_batch, T + 1, N_Ωx)
     # today (vardax)
-    # ℒ_NLL(ν) = −mean(log q(x | y; ν))
-    model, opt_state, loss = vdx.amortized_train_step(
-        model, batch, optimizer, opt_state
-    )
+    return vdx.Batch1D(input=obs, mask=jnp.ones_like(obs), target=states)
+
+
+# x⁽ⁿ⁾ ~ p(x) = 𝒩(0, I), one state per sample of 1,000 steps of N_batch pairs
+prior_states = jax.random.normal(key_train, (64_000, 1, 4))  # (N, T + 1, N_Ωx)
+history = History()
+# today (pipekit_train)
+# ν ← 1,000 Adam steps on ℒ_NLL(ν) = −mean(log q(x | y; ν)), y simulated afresh each step
+trained, _ = TrainingLoop(
+    EquinoxModelOp(model),
+    ArrayDataset(prior_states, prior_states),
+    task=AmortizedNLLTask(observe),
+    optimizer_config={"name": "adam", "lr": 3e-3},
+    max_steps=1000,
+    batch_size=64,
+    callbacks=(history,),
+).run()
+model = trained.module
+loss = history.series("loss")[1][-1]
 print(f"final NLL {float(loss):.2f}")
 
 # inference: one forward pass per batch
@@ -198,7 +214,7 @@ mean_error = einx.max("s t n ->", abs_mean_gap)  # → ()
 print(samples.shape, log_density.shape, f"max mean error {float(mean_error):.2f}")
 ```
 
-It prints `final NLL 2.48` and `(64, 200, 1, 4) (64,) max mean error 0.37`; the exact posterior's NLL is $2 (\log(2 \pi \cdot 0.2) + 1) \approx 2.46$.
+It prints `final NLL 2.62` (the loss of the last batch of 64 pairs) and `(64, 200, 1, 4) (64,) max mean error 0.41`; the exact posterior's NLL is $2 (\log(2 \pi \cdot 0.2) + 1) \approx 2.46$.
 
 ## Validation: the hard gates
 
@@ -358,7 +374,7 @@ p_value = jstats.chi2.sf(chi_square, 4)  # → (4,)
 print(bin_counts.tolist(), f"chi2 p = {[round(float(p), 3) for p in p_value]}")
 ```
 
-It prints `[[20, 12, 23, 16, 29], [13, 15, 20, 26, 26], [15, 22, 11, 28, 24], [13, 18, 22, 26, 21]] chi2 p = [0.075, 0.121, 0.05, 0.319]`: the highest bins run over-full, but the $\chi^2$ test does not reject uniformity in any component at the $p > 0.01$ threshold.
+It prints `[[23, 15, 19, 20, 23], [17, 15, 24, 22, 22], [26, 19, 13, 25, 17], [15, 23, 22, 20, 20]] chi2 p = [0.699, 0.575, 0.199, 0.754]`: the $\chi^2$ test does not reject uniformity in any component at the $p > 0.01$ threshold.
 
 All three gates ship in `vardax._src.utils.validation`, re-exported as `assert_posterior_agreement`, `assert_adjoint_calibrated` and `simulation_based_calibration`, and `tests/test_six_step_validation.py` tests them.
 

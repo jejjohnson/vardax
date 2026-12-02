@@ -300,7 +300,9 @@ Train `AmortizedPosterior` (chapter 10) on simulated $(\vect{x}, \vect{y})$ pair
 ```{code-block} python
 :caption: Trains the Gaussian regression head [](#eq-gaussian-head) by maximum likelihood [](#eq-mle-loss) on simulated pairs and samples its posterior.
 :label: code-cycle-amortized-training
-import optax
+from pipekit_train import ArrayDataset, TrainingLoop
+from pipekit_train.backends.equinox import EquinoxModelOp
+from vardax.adapters.pipekit_train import AmortizedNLLTask
 
 # Shapes: N_train = 65,536 training pairs; T = 2 steps, so T + 1 = 3 times;
 # D_x = D_y = 6 cells; D_c = 2 (T + 1) D_y = 36 context
@@ -328,14 +330,17 @@ head = vdx.RegressionHead(context_dim=36, state_shape=(6,), depth=0, key=key_hea
 amortized_config = vdx.AmortizedConfig()
 # today (vardax)
 amort = vdx.AmortizedPosterior(encoder=encoder, head=head, config=amortized_config)
-optimizer = optax.adam(1e-2)
-amortized_params = eqx.filter(amort, eqx.is_array)
-opt_state = optimizer.init(amortized_params)
-# today (vardax)
-train_step = eqx.filter_jit(vdx.amortized_train_step)
-for _ in range(500):
-    # ℒ_NLL(ν) = −mean log q(x₀ ∣ y; ν)
-    amort, opt_state, loss = train_step(amort, train_batch, optimizer, opt_state)
+# today (pipekit_train)
+# ν ← 500 full-batch Adam steps on ℒ_NLL(ν) = −mean log q(x₀ ∣ y; ν)
+trained, _ = TrainingLoop(
+    EquinoxModelOp(amort),
+    ArrayDataset(train_batch, train_batch.target),
+    task=AmortizedNLLTask(),
+    optimizer_config={"name": "adam", "lr": 1e-2},
+    max_steps=500,
+    batch_size=65536,
+).run()
+amort = trained.module
 
 # Inference, sub-second
 # x̂₀ = μ_x|y(y; ν)
