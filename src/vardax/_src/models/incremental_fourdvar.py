@@ -709,7 +709,9 @@ class IncrementalFourDVar(eqx.Module):
         that took the iterate c⁽ⁿ⁻¹⁾ to the analysis, is solved again by BayesCG,
         and its Σ_m, mapped to the state, is reported as ``increment_cov``: the
         variance over the part of that solve truncated CG did not reach.
-        ``add_increment_cov`` also adds it to ``cov``.
+        ``add_increment_cov`` also adds it to ``cov`` and drops ``basis``,
+        ``coefficient_cov`` and ``precision``, which describe the covariance without
+        it, so ``sample`` and the exported variances read the sum.
 
             (J̃ᵀ J̃) δc = −J̃ᵀ r̃(c⁽ⁿ⁻¹⁾),   δc ~ 𝒩(δc_m, Σ_m),   Σ_m,x = Φ Σ_m Φᵀ
 
@@ -769,13 +771,22 @@ class IncrementalFourDVar(eqx.Module):
         increment_cov = self._increment_cov(
             batch, increment_solver, increment_prior_cov
         )
-        cov = posterior.cov
-        if add_increment_cov:
-            # Σ_x|y + Σ_m,x, both PSD
-            cov = lx.TaggedLinearOperator(
-                cov + increment_cov, lx.positive_semidefinite_tag
-            )
-        return dataclasses.replace(posterior, cov=cov, increment_cov=increment_cov)
+        if not add_increment_cov:
+            return dataclasses.replace(posterior, increment_cov=increment_cov)
+        # Σ_x|y + Σ_m,x, both PSD
+        cov = lx.TaggedLinearOperator(
+            posterior.cov + increment_cov, lx.positive_semidefinite_tag
+        )
+        # the factors Φ, Σ_z|y and the precision Λ_x|y describe Σ_x|y without
+        # Σ_m,x; drop them so sampling and exported variances read the sum
+        return dataclasses.replace(
+            posterior,
+            cov=cov,
+            increment_cov=increment_cov,
+            basis=None,
+            coefficient_cov=None,
+            precision=None,
+        )
 
     def _increment_cov(
         self,

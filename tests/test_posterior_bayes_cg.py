@@ -220,7 +220,8 @@ def _incremental_window(n_inner, tol, cvt=True, n_outer=2):
     n_cells = 30
     cells = jnp.arange(n_cells, dtype=float)
     gap = jnp.abs(cells[:, None] - cells[None, :]) / 4.0
-    prior_cov = jnp.exp(-0.5 * gap**2) + 1e-3 * jnp.eye(n_cells)
+    # the jitter keeps cond(Σ_x) small enough for the default CG on Σ_x⁻¹
+    prior_cov = jnp.exp(-0.5 * gap**2) + 0.05 * jnp.eye(n_cells)
     observed = jnp.eye(n_cells)[::3]
     n_obs = observed.shape[0]
     model = vdx.IncrementalFourDVar(
@@ -291,3 +292,22 @@ def test_add_increment_cov_adds_it_to_the_covariance(x64):
     )
     np.testing.assert_allclose(jax.vmap(added.cov.mv)(probe), expected, rtol=1e-12)
     assert lx.is_positive_semidefinite(added.cov)
+
+
+@pytest.mark.parametrize("cvt", [True, False])
+def test_added_increment_cov_reaches_samples_and_exported_variances(x64, cvt):
+    model, batch = _incremental_window(n_inner=3, tol=1e-12, cvt=cvt)
+    solver = gaussx_infer.BayesCGSolver(max_steps=3, rtol=0.0, atol=0.0)
+    added = model.posterior(batch, increment_solver=solver, add_increment_cov=True)
+    # no cached factor or precision of the covariance without Σ_m,x is left
+    assert added.basis is None
+    assert added.coefficient_cov is None
+    assert added.precision is None
+    if not cvt:
+        # state-space CG on this smooth Σ_x⁻¹ does not reach 1e-6 in 200 steps,
+        # with or without the increment, so the dense checks run under the CVT
+        return
+    dense = _dense(added.cov, added.mean.shape[0])
+    exported = vdx.GaussianMarkLikelihood(added).to_dict()["cov_diag"]
+    np.testing.assert_allclose(exported, jnp.diag(dense), rtol=1e-8)
+    assert added.sample(jr.key(0), 4).shape == (4, added.mean.shape[0])
