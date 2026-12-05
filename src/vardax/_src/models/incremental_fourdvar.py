@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 import dataclasses
+import functools
 from typing import Any
 
 from argminax.solve import GaussNewtonCG
@@ -610,7 +611,13 @@ class IncrementalFourDVar(eqx.Module):
         increments = self.n_outer if increments is None else increments
         if increments == 0:
             return control
-        solution = least_squares(
+        return self._least_squares(whitened_residuals, control, increments).value
+
+    def _least_squares(
+        self, whitened_residuals: Callable[..., Any], control: Array, increments: int
+    ) -> optx.Solution:
+        """``least_squares`` with ``solver`` for at most ``increments`` increments."""
+        return least_squares(
             self.solver,
             whitened_residuals,
             control,
@@ -620,7 +627,35 @@ class IncrementalFourDVar(eqx.Module):
             max_steps=increments + 1,
             jac=self.config.jac,
         )
-        return solution.value
+
+    def _last_increment_start(
+        self, whitened_residuals: Callable[..., Any], control: Array
+    ) -> Float[Array, " C"]:
+        """The iterate c⁽ᵏ⁻¹⁾ the analysis's last increment started from.
+
+        A solver with outer tolerances can stop before ``n_outer`` increments: the
+        analysis then takes s steps, s − 1 increments, and the last one starts
+        after s − 2. The replay picks that count at run time from the n_outer
+        candidates.
+
+        Args:
+            whitened_residuals: c ↦ r̃(c).
+            control: The first control c⁽⁰⁾.
+
+        Returns:
+            c⁽ᵏ⁻¹⁾.
+        """
+        # s, the steps the analysis took
+        steps = self._least_squares(whitened_residuals, control, self.n_outer).stats[
+            "num_steps"
+        ]
+        # k − 1 = s − 2 increments, at least none
+        before_last = jnp.clip(steps - 2, 0, self.n_outer - 1)
+        branches = [
+            functools.partial(self._solve_control, whitened_residuals, control, count)
+            for count in range(self.n_outer)
+        ]
+        return jax.lax.switch(before_last, branches)
 
     def _control_problem(
         self,
@@ -706,20 +741,22 @@ class IncrementalFourDVar(eqx.Module):
         ``cg_atol``, ``cg_rtol`` and ``n_inner`` when the configuration sets them.
 
         With ``increment_solver``, the last Gauss–Newton increment, the inner solve
-        that took the iterate c⁽ⁿ⁻¹⁾ to the analysis, is solved again by BayesCG,
+        that took the iterate c⁽ᵏ⁻¹⁾ to the analysis (k ≤ ``n_outer`` increments,
+        fewer when the solver's outer tolerances stop it early), is solved again by BayesCG,
         and its Σ_m, mapped to the state, is reported as ``increment_cov``: the
         variance over the part of that solve truncated CG did not reach.
         ``add_increment_cov`` also adds it to ``cov`` and drops ``basis``,
         ``coefficient_cov`` and ``precision``, which describe the covariance without
         it, so ``sample`` and the exported variances read the sum.
 
-            (J̃ᵀ J̃) δc = −J̃ᵀ r̃(c⁽ⁿ⁻¹⁾),   δc ~ 𝒩(δc_m, Σ_m),   Σ_m,x = Φ Σ_m Φᵀ
+            (J̃ᵀ J̃) δc = −J̃ᵀ r̃(c⁽ᵏ⁻¹⁾),   δc ~ 𝒩(δc_m, Σ_m),   Σ_m,x = Φ Σ_m Φᵀ
 
-        J̃ is the Jacobian of r̃ at c⁽ⁿ⁻¹⁾ and Φ the map of the control to x₀: L_x
+        J̃ is the Jacobian of r̃ at c⁽ᵏ⁻¹⁾ and Φ the map of the control to x₀: L_x
         with ``config.cvt``, else the identity. Use the inner budget of the
         analysis, ``max_steps`` of its ``GaussNewtonCG``, as BayesCG's
         ``max_steps``, so that the Krylov-prior mean is the increment the analysis
-        took. It costs a second analysis of the window, less one increment.
+        took. It costs two more analyses of the window: one to count the
+        increments and one to replay all but the last.
 
         Args:
             batch: A ``Batch1D`` holding one window.
@@ -797,10 +834,11 @@ class IncrementalFourDVar(eqx.Module):
         """Σ_m,x of the last Gauss–Newton increment of one window's analysis.
 
         Algorithm:
-            1. Rebuild the window's whitened residuals r̃(c) and run ``n_outer − 1``
-               increments, as ``__call__`` does, to reach c⁽ⁿ⁻¹⁾.
-            2. Linearise r̃ at c⁽ⁿ⁻¹⁾: J̃, and the gradient J̃ᵀ r̃(c⁽ⁿ⁻¹⁾).
-            3. Solve (J̃ᵀ J̃) δc = −J̃ᵀ r̃(c⁽ⁿ⁻¹⁾) by BayesCG and map Σ_m to the
+            1. Rebuild the window's whitened residuals r̃(c), run the analysis
+               to count its k increments, and replay k − 1 of them to reach
+               c⁽ᵏ⁻¹⁾.
+            2. Linearise r̃ at c⁽ᵏ⁻¹⁾: J̃, and the gradient J̃ᵀ r̃(c⁽ᵏ⁻¹⁾).
+            3. Solve (J̃ᵀ J̃) δc = −J̃ᵀ r̃(c⁽ᵏ⁻¹⁾) by BayesCG and map Σ_m to the
                state.
 
         Args:
@@ -819,10 +857,8 @@ class IncrementalFourDVar(eqx.Module):
         whitened_residuals, control, _, control_map = self._control_problem(
             residual, whiten_obs
         )
-        # c⁽ⁿ⁻¹⁾, the iterate the last increment starts from
-        last_control = self._solve_control(
-            whitened_residuals, control, self.n_outer - 1
-        )
+        # c⁽ᵏ⁻¹⁾, the iterate the last increment started from
+        last_control = self._last_increment_start(whitened_residuals, control)
 
         def stacked(control: Float[Array, " C"]) -> Float[Array, " R"]:
             # r̃(c), flattened
@@ -840,7 +876,7 @@ class IncrementalFourDVar(eqx.Module):
         normal = lx.FunctionLinearOperator(
             normal_mv, structure, lx.positive_semidefinite_tag
         )
-        # J̃ᵀ r̃(c⁽ⁿ⁻¹⁾)
+        # J̃ᵀ r̃(c⁽ᵏ⁻¹⁾)
         gradient = cotangent(residuals)
         # δc ~ 𝒩(δc_m, Σ_m)
         increment, _ = gaussx_infer.bayes_cg(

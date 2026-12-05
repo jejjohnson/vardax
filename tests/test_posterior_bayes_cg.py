@@ -334,7 +334,7 @@ def _both_modes(x):
     return jnp.asarray(_FOOTPRINT) @ jnp.exp(x)
 
 
-def _exp_model(obs_fn, mode, **obs_kwargs):
+def _exp_model(obs_fn, mode, solver=None, n_outer=2, **obs_kwargs):
     def eye(n):
         return lx.IdentityLinearOperator(jax.ShapeDtypeStruct((n,), jnp.float64))
 
@@ -344,8 +344,8 @@ def _exp_model(obs_fn, mode, **obs_kwargs):
         prior_mean=jnp.zeros(3),
         prior_cov_op=eye(3),
         obs_cov_op=eye(5),
-        solver=_inner_solver(2, 1e-14),
-        n_outer=2,
+        solver=_inner_solver(2, 1e-14) if solver is None else solver,
+        n_outer=n_outer,
         config=vdx.IncrementalConfig(jac=mode, covariance_tol=1e-12),
     )
 
@@ -365,3 +365,26 @@ def test_a_reverse_mode_only_model_reports_the_same_increment_cov(x64):
         rtol=1e-8,
         atol=1e-12,
     )
+
+
+def test_the_replay_stops_where_an_early_stopping_solver_did(x64):
+    from argminax.solve import GaussNewtonCG
+
+    obs = 3.0 * (_both_modes(jnp.full(3, 0.2)) + 0.1)
+    window = einx.id("m -> 1 1 m", obs)
+    batch = vdx.Batch1D(input=window, mask=jnp.ones((1, 1, 5)))
+    model = _exp_model(
+        _both_modes,
+        "fwd",
+        solver=GaussNewtonCG(rtol=1e-6, atol=1e-6, max_cg_steps=50),
+        n_outer=20,
+    )
+    residual, whiten_obs = model._window_residuals(
+        batch.input[0], batch.mask[0], model.obs_cov_op
+    )
+    problem, first, _, _ = model._control_problem(residual, whiten_obs)
+    steps = int(model._least_squares(problem, first, 20).stats["num_steps"])
+    # the solver stops on its outer tolerance, well before 20 increments
+    assert steps - 1 < 20
+    expected = model._solve_control(problem, first, steps - 2)
+    np.testing.assert_array_equal(model._last_increment_start(problem, first), expected)
