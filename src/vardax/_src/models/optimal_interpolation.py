@@ -9,7 +9,8 @@ from __future__ import annotations
 from typing import Any
 
 import equinox as eqx
-import gaussx
+import gaussx_infer
+import gaussx_linalg
 import jax
 from jaxtyping import Array, Float
 import lineax as lx
@@ -170,7 +171,9 @@ class OptimalInterpolation(eqx.Module):
     ) -> Float[Array, "*state"]:
         """BLUE analysis of one sample around the prior mean μ_x."""
         # Σ̃_ε = M Σ_ε M + (I − M), so masked entries drop out of the likelihood
-        masked_covariance = gaussx.masked_obs_covariance(obs_covariance, sample_mask)
+        masked_covariance = gaussx_linalg.masked_obs_covariance(
+            obs_covariance, sample_mask
+        )
         if self.form == "state":
             return self._analyse_state_space(
                 prior_mean, sample_obs, sample_mask, obs_op, masked_covariance
@@ -188,7 +191,7 @@ class OptimalInterpolation(eqx.Module):
         effective_obs = residual + linearised_obs
         solver = self._default_solver()
         # x⋆ = μ_x + Σ_x Hᵀ Σ_y⁻¹ r
-        update = gaussx.linear_gaussian_update(
+        update = gaussx_infer.linear_gaussian_update(
             prior_mean,
             self.prior_cov_op,
             obs_jacobian,
@@ -344,10 +347,10 @@ def _observation_space_posterior(
     mask = batch.mask[0]
     _, obs_jacobian = _masked_system(model.prior_mean, mask, model.obs_op)
     # Σ̃_ε = M Σ_ε M + (I − M)
-    masked_covariance = gaussx.masked_obs_covariance(model.obs_cov_op, mask)
+    masked_covariance = gaussx_linalg.masked_obs_covariance(model.obs_cov_op, mask)
     # only the covariance is used; y = H μ_x makes the residual zero
     effective_obs = obs_jacobian.mv(model.prior_mean)
-    update = gaussx.linear_gaussian_update(
+    update = gaussx_infer.linear_gaussian_update(
         model.prior_mean,
         model.prior_cov_op,
         obs_jacobian,

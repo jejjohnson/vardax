@@ -41,7 +41,8 @@ dependencies = [
     "equinox>=0.11",
     "optimistix>=0.1",
     "lineax>=0.1",
-    "gaussx",
+    "gaussx-linalg>=0.10.0",
+    "gaussx-infer>=0.10.0",
     "argminax>=0.0.4",
     "functax[jax]>=0.0.11",
     "geonnax",
@@ -272,18 +273,22 @@ override-dependencies = [
 
 [tool.uv.sources]
 # v0.0.4 is the first tag with argminax#23 and argminax#24, GaussNewtonCG and
-# dual_solve behind IncrementalFourDVar, ThreeDVar and DualThreeDVar.
-argminax = { git = "https://github.com/jejjohnson/argminax", tag = "v0.0.4" }
-# argminax requires gaussx v0.6.12 as `gaussx @ git+...@v0.6.12`; uv allows one
-# URL per package and reads `tag =` as a different one, so this is `rev =`.
-gaussx = { git = "https://github.com/jejjohnson/gaussx", rev = "v0.6.12" }
+# dual_solve behind IncrementalFourDVar, ThreeDVar and DualThreeDVar. v0.1.1 is the
+# first that declares the split gaussx packages in place of gaussx.
+argminax = { git = "https://github.com/jejjohnson/argminax", tag = "v0.1.1" }
+# Both gaussx packages name the same tag, gaussx-v0.10.0. argminax and integrix declare
+# them as direct `@gaussx-v0.10.0` URLs; uv allows one URL per package and reads
+# `tag =` as a different one, so these are `rev =`.
+gaussx-linalg = { git = "https://github.com/jejjohnson/gaussx", subdirectory = "packages/gaussx-linalg", rev = "gaussx-v0.10.0" }
+gaussx-infer = { git = "https://github.com/jejjohnson/gaussx", subdirectory = "packages/gaussx-infer", rev = "gaussx-v0.10.0" }
 # v0.1.0 is the first tag with ConvLSTMCell and ConvGRUCell, behind RecurrentRule.
 geonnax = { git = "https://github.com/jejjohnson/geonnax", tag = "v0.1.0" }
 # The linear interpolation stencils of InterpObs and GridPointObs. integrix v0.0.11
 # requires it as `functax @ git+...@v0.0.13`, so this is `rev =` too.
 functax = { git = "https://github.com/jejjohnson/functax", rev = "v0.0.13" }
-# The checkpointed scan behind rollout, and DiffraxForwardModel (v0.0.11).
-integrix = { git = "https://github.com/jejjohnson/integrix", tag = "v0.0.11" }
+# The checkpointed scan behind rollout, and DiffraxForwardModel (v0.0.11). v0.0.18 is
+# the first that declares gaussx-infer in place of gaussx.
+integrix = { git = "https://github.com/jejjohnson/integrix", tag = "v0.0.18" }
 # pipekit is pinned by release tag: following its main broke CI when 0.2.0 moved
 # the core into pipekit-ops. All five share one tag: workspace members point at
 # each other at the same commit, so per-package tags give uv conflicting URLs.

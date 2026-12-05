@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import equinox as eqx
-import gaussx
+import gaussx_linalg
 import jax
 import jax.numpy as jnp
 import lineax as lx
@@ -147,7 +147,7 @@ def test_retrieval_noise_is_the_assimilation_r(x64):
 
 
 def test_kronecker_prior_matches_the_dense_prior(x64):
-    """A ``gaussx.Kronecker`` S_a gives the dense result without densifying it."""
+    """A ``gaussx_linalg.Kronecker`` S_a gives the dense result without densifying it."""
     rng = np.random.default_rng(4)
     left_root, right_root = rng.normal(size=(2, 2)), rng.normal(size=(3, 3))
     left = left_root @ left_root.T + np.eye(2)
@@ -157,7 +157,9 @@ def test_kronecker_prior_matches_the_dense_prior(x64):
     noise = lx.DiagonalLinearOperator(jnp.full(8, 0.2))
     x_a = jnp.asarray(rng.normal(size=n_state))
     y = jnp.asarray(rng.normal(size=8))
-    kronecker = gaussx.Kronecker(_psd(jnp.asarray(left)), _psd(jnp.asarray(right)))
+    kronecker = gaussx_linalg.Kronecker(
+        _psd(jnp.asarray(left)), _psd(jnp.asarray(right))
+    )
     dense = _psd(jnp.asarray(np.kron(left, right)))
     structured = vdx.optimal_estimation(
         lambda x: K @ x, y, x_a, kronecker, noise, rtol=1e-14, atol=1e-14

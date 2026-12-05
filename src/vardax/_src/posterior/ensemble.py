@@ -9,7 +9,7 @@ from typing import Any
 
 import einx
 import equinox as eqx
-import gaussx
+import gaussx_infer
 from jaxtyping import Array, Float
 
 from .container import Posterior
@@ -93,7 +93,7 @@ class EnsembleCovariance(eqx.Module):
         ensemble_mean = einx.mean("[member] ...", analyses)
         flat_analyses = einx.id("member state... -> member (state...)", analyses)
         # (1 / (N_ℰ − 1)) ∑_e x̃⁽ᵉ⁾ x̃⁽ᵉ⁾ᵀ, of rank N_ℰ − 1
-        sample_covariance = gaussx.ensemble_covariance(flat_analyses, bessel=True)
+        sample_covariance = gaussx_infer.ensemble_covariance(flat_analyses, bessel=True)
         # Σ_x|y ≈ ζ (1 / (N_ℰ − 1)) ∑_e x̃⁽ᵉ⁾ x̃⁽ᵉ⁾ᵀ
         covariance = self.inflation * sample_covariance
 

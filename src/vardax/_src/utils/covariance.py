@@ -7,12 +7,12 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-import gaussx
+import gaussx_linalg
 import jax.numpy as jnp
 from jaxtyping import Array, Bool, Float
 import lineax as lx
 
-_COMPOSITES = (lx.MulLinearOperator, gaussx.Kronecker, gaussx.BlockDiag)
+_COMPOSITES = (lx.MulLinearOperator, gaussx_linalg.Kronecker, gaussx_linalg.BlockDiag)
 
 
 def as_covariance(operator: lx.AbstractLinearOperator) -> lx.AbstractLinearOperator:
@@ -46,14 +46,14 @@ def as_covariance(operator: lx.AbstractLinearOperator) -> lx.AbstractLinearOpera
         >>> as_covariance(covariance) is covariance
         True
 
-        The parts of a Kronecker product are tagged too, for ``gaussx.solve``:
+        The parts of a Kronecker product are tagged too, for ``gaussx_linalg.solve``:
 
-        >>> import gaussx
-        >>> product = as_covariance(gaussx.Kronecker(diagonal, diagonal))
+        >>> import gaussx_linalg
+        >>> product = as_covariance(gaussx_linalg.Kronecker(diagonal, diagonal))
         >>> all(lx.is_positive_semidefinite(part) for part in product.operators)
         True
     """
-    # gaussx.solve hands each part to the solver, and lx.CG refuses an untagged
+    # gaussx_linalg.solve hands each part to the solver, and lx.CG refuses an untagged
     # one; the parts of a covariance's product or block form are covariances
     if isinstance(operator, lx.TaggedLinearOperator) and isinstance(
         operator.operator, _COMPOSITES
@@ -61,10 +61,14 @@ def as_covariance(operator: lx.AbstractLinearOperator) -> lx.AbstractLinearOpera
         operator = operator.operator
     if isinstance(operator, lx.MulLinearOperator):
         operator = as_covariance(operator.operator) * operator.scalar
-    elif isinstance(operator, gaussx.Kronecker):
-        operator = gaussx.Kronecker(*(as_covariance(op) for op in operator.operators))
-    elif isinstance(operator, gaussx.BlockDiag):
-        operator = gaussx.BlockDiag(*(as_covariance(op) for op in operator.operators))
+    elif isinstance(operator, gaussx_linalg.Kronecker):
+        operator = gaussx_linalg.Kronecker(
+            *(as_covariance(op) for op in operator.operators)
+        )
+    elif isinstance(operator, gaussx_linalg.BlockDiag):
+        operator = gaussx_linalg.BlockDiag(
+            *(as_covariance(op) for op in operator.operators)
+        )
     if lx.is_positive_semidefinite(operator):
         return operator
     return lx.TaggedLinearOperator(operator, lx.positive_semidefinite_tag)
@@ -75,9 +79,9 @@ def inverse_operator(
 ) -> lx.AbstractLinearOperator:
     """Lazy inverse A⁻¹ of a PSD operator, keeping gaussx's ``InverseOperator``.
 
-    ``gaussx.inv`` does not look through the PSD tag added here, so a tagged
+    ``gaussx_linalg.inv`` does not look through the PSD tag added here, so a tagged
     structured operator becomes a generic ``InverseOperator``. Its matvec is still
-    ``gaussx.solve``, which is structured, and ``gaussx.diag`` of it is closed form
+    ``gaussx_linalg.solve``, which is structured, and ``gaussx_linalg.diag`` of it is closed form
     when the operator is diagonal.
 
     Args:
@@ -90,7 +94,7 @@ def inverse_operator(
     Examples:
         The matvec of a diagonal operator's inverse divides by the diagonal:
 
-        >>> import gaussx
+        >>> import gaussx_linalg
         >>> import jax.numpy as jnp
         >>> import lineax as lx
         >>> diagonal = lx.DiagonalLinearOperator(jnp.array([2.0, 4.0]))
@@ -101,7 +105,7 @@ def inverse_operator(
 
         Its diagonal is available without a solve:
 
-        >>> bool(jnp.allclose(gaussx.diag(inverse), jnp.array([0.5, 0.25])))
+        >>> bool(jnp.allclose(gaussx_linalg.diag(inverse), jnp.array([0.5, 0.25])))
         True
 
         A dense operator goes through the solver:
@@ -112,7 +116,7 @@ def inverse_operator(
         True
     """
     tagged = lx.TaggedLinearOperator(operator, lx.positive_semidefinite_tag)
-    return gaussx.inv(tagged, solver=solver)
+    return gaussx_linalg.inv(tagged, solver=solver)
 
 
 def guarded_solve(
@@ -175,7 +179,7 @@ def guarded_solve(
     # structural rules first, so a diagonal, Kronecker or block-diagonal Σ skips
     # solver; anything else is lx.linear_solve with solver
     # Σ⁻¹ v
-    solved = gaussx.solve(cov_op, safe_vector, solver=solver)
+    solved = gaussx_linalg.solve(cov_op, safe_vector, solver=solver)
     guarded = jnp.where(usable, solved, jnp.full_like(solved, jnp.nan))
     return guarded, usable
 
@@ -236,7 +240,7 @@ def whitener(
 ) -> Callable[[Array], Array]:
     """Return v ↦ L⁻¹ v with L Lᵀ = Σ, so that ‖L⁻¹ v‖² = vᵀ Σ⁻¹ v.
 
-    The Cholesky factor L comes from ``gaussx.cholesky``, which keeps an identity,
+    The Cholesky factor L comes from ``gaussx_linalg.cholesky``, which keeps an identity,
     diagonal, Kronecker or block-diagonal Σ structured and factors anything else
     densely, once, when the whitener is built. It turns a weighted cost
     ½ ‖v‖²_Σ⁻¹ into the sum of squares ½ ‖L⁻¹ v‖² a least-squares solver takes.
@@ -267,11 +271,11 @@ def whitener(
         True
     """
     # L Lᵀ = Σ, lower triangular, structured where Σ is
-    factor = gaussx.cholesky(cov_op)
+    factor = gaussx_linalg.cholesky(cov_op)
 
     def whiten(vector: Array) -> Array:
         # L⁻¹ v
-        return gaussx.solve(factor, vector)
+        return gaussx_linalg.solve(factor, vector)
 
     return whiten
 
@@ -284,7 +288,7 @@ def masked_covariance(
 
         Σ̃_ε = M Σ_ε M + (I − M),   M = diag(m)
 
-    ``gaussx.masked_obs_covariance`` keeps an identity or an explicit diagonal Σ_ε
+    ``gaussx_linalg.masked_obs_covariance`` keeps an identity or an explicit diagonal Σ_ε
     diagonal, but composes a lazily diagonal one (σ² I, a scaled or tagged
     diagonal) into a generic operator, which gaussx then factors or solves densely.
     Such a Σ_ε is first written as its explicit diagonal, on the observation shape,
@@ -315,7 +319,7 @@ def masked_covariance(
         )
         obs_cov_op = lx.DiagonalLinearOperator(variances)
     # Σ̃_ε = M Σ_ε M + (I − M), so masked entries drop out of the likelihood
-    return as_covariance(gaussx.masked_obs_covariance(obs_cov_op, mask))
+    return as_covariance(gaussx_linalg.masked_obs_covariance(obs_cov_op, mask))
 
 
 def masked_cholesky(
@@ -347,4 +351,4 @@ def masked_cholesky(
         ('DiagonalLinearOperator', [2.0, 1.0, 2.0])
     """
     # L̃ L̃ᵀ = Σ̃_ε
-    return gaussx.cholesky(masked_covariance(obs_cov_op, mask))
+    return gaussx_linalg.cholesky(masked_covariance(obs_cov_op, mask))

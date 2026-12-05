@@ -68,7 +68,7 @@ The classical baseline is OI ([chapter 4](04_oi_blue.md)) with the masked identi
 ```{code-block} python
 :caption: Computes the BLUE mean [](#eq-blue-mean) and covariance [](#eq-blue-cov) in closed form with a separable Matérn prior and a diagonal $\gmat{\Sigma}_\varepsilon$.
 :label: code-ssh-oi
-import gaussx as gx
+import gaussx_linalg
 
 # Shapes: T + 1 = 10 times; N_lat = N_lon = 128; D_x = N_lat N_lon;
 #         N_off = N_lat or N_lon grid offsets
@@ -107,12 +107,12 @@ lat_column = matern32_column(lat_offset_km, 100.0)  # (N_lat,)
 # k(d_lon), ℓ = 100 km
 lon_column = matern32_column(lon_offset_km, 100.0)  # (N_lon,)
 # today (gaussx)
-lat_corr = gx.Toeplitz(lat_column)  # (N_lat, N_lat) op
+lat_corr = gaussx_linalg.Toeplitz(lat_column)  # (N_lat, N_lat) op
 # today (gaussx)
-lon_corr = gx.Toeplitz(lon_column)  # (N_lon, N_lon) op
+lon_corr = gaussx_linalg.Toeplitz(lon_column)  # (N_lon, N_lon) op
 # today (gaussx)
 # C_lat ⊗ C_lon
-separable_corr = gx.Kronecker(lat_corr, lon_corr)  # (D_x, D_x) op
+separable_corr = gaussx_linalg.Kronecker(lat_corr, lon_corr)  # (D_x, D_x) op
 # Σ_x = σ_x² (C_lat ⊗ C_lon), σ_x = 0.1 m: a separable Matérn-3/2
 spatial_cov = 0.01 * separable_corr  # (D_x, D_x) op
 window_structure = jax.ShapeDtypeStruct((10, 128 * 128), observed_filled.dtype)

@@ -10,7 +10,8 @@ from typing import Any
 
 import einx
 import equinox as eqx
-import gaussx
+import gaussx_infer
+import gaussx_linalg
 import jax
 from jaxtyping import Array, Float, PRNGKeyArray
 import lineax as lx
@@ -44,7 +45,7 @@ class Posterior(eqx.Module):
             linear control, or ``None``.
         precision: Λ_x|y = Σ_x|y⁻¹ when an adapter built ``cov`` by inverting it,
             or ``None``. It gives the marginal variances through
-            ``gaussx.diag_inv`` without forming the inverse.
+            ``gaussx_linalg.diag_inv`` without forming the inverse.
 
     Examples:
         >>> import jax.numpy as jnp
@@ -94,7 +95,7 @@ class Posterior(eqx.Module):
         Algorithm:
             1. With ``basis`` and ``coefficient_cov`` (a linear control), draw in
                coefficient space: x⁽ᵉ⁾ = μ_x|y + Φ Σ_z|y^½ ξ⁽ᵉ⁾.
-            2. Else with ``cov``, use ``gaussx.sample_mvn``: an FFT circulant
+            2. Else with ``cov``, use ``gaussx_infer.sample_mvn``: an FFT circulant
                embedding for ``Toeplitz``, a block-banded Cholesky for
                ``BlockTriDiag``, closed forms for other structured operators and
                the symmetric square root otherwise, so a singular Σ_x|y still has
@@ -119,7 +120,7 @@ class Posterior(eqx.Module):
         basis = self.basis
         if basis is not None and self.coefficient_cov is not None:
             # Σ_z|y^½
-            coefficient_root = gaussx.sqrt(self.coefficient_cov)
+            coefficient_root = gaussx_linalg.sqrt(self.coefficient_cov)
             # ξ⁽ᵉ⁾ ~ 𝒩(0, I)
             noise = jax.random.normal(
                 key,
@@ -142,7 +143,7 @@ class Posterior(eqx.Module):
             flat_mean = flatten(self.mean)
             # x⁽ᵉ⁾ = μ_x|y + L ξ⁽ᵉ⁾, on the flattened state; sample_mvn picks L by
             # Σ_x|y's structure
-            flat_draws = gaussx.sample_mvn(
+            flat_draws = gaussx_infer.sample_mvn(
                 flat_mean, self.cov, key=key, num_samples=n_samples
             )
             return einx.id(

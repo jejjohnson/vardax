@@ -8,7 +8,7 @@ checks the OI analysis against the dense closed form.
 
 from __future__ import annotations
 
-import gaussx as gx
+import gaussx_linalg
 import jax
 import jax.numpy as jnp
 import lineax as lx
@@ -26,8 +26,8 @@ def _psd(matrix):
 @pytest.mark.parametrize(
     "prior_cov",
     [
-        gx.BlockDiag(_psd(_FACTOR), _psd(2.0 * _FACTOR)),
-        gx.Kronecker(_psd(_FACTOR), _psd(_FACTOR)),
+        gaussx_linalg.BlockDiag(_psd(_FACTOR), _psd(2.0 * _FACTOR)),
+        gaussx_linalg.Kronecker(_psd(_FACTOR), _psd(_FACTOR)),
     ],
     ids=["block_diag", "kronecker"],
 )

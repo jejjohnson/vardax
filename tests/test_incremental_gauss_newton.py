@@ -13,7 +13,7 @@ from __future__ import annotations
 from argminax.solve import GaussNewtonCG
 import einx
 import equinox as eqx
-import gaussx
+import gaussx_linalg
 import jax
 import jax.numpy as jnp
 import lineax as lx
@@ -67,8 +67,10 @@ def _reference_analysis(
     def one_window(window_obs, window_mask):
         def apply_obs_precision(residuals):
             def solve_step(step_residual, step_mask):
-                masked = gaussx.masked_obs_covariance(obs_cov, step_mask)
-                return gaussx.solve(masked, step_residual, solver=lx.CG(tol, tol))
+                masked = gaussx_linalg.masked_obs_covariance(obs_cov, step_mask)
+                return gaussx_linalg.solve(
+                    masked, step_residual, solver=lx.CG(tol, tol)
+                )
 
             return jax.vmap(solve_step)(residuals, window_mask)
 
@@ -79,7 +81,7 @@ def _reference_analysis(
             return window_mask * window_obs - window_mask * jnp.stack(states)
 
         if cvt:
-            prior_sqrt = gaussx.sqrt(prior_cov)
+            prior_sqrt = gaussx_linalg.sqrt(prior_cov)
 
             def to_state(control):
                 return prior_mean + prior_sqrt.mv(control)
@@ -97,7 +99,7 @@ def _reference_analysis(
                 return control
 
             def apply_prior_precision(direction):
-                return gaussx.solve(prior_cov, direction, solver=lx.CG(tol, tol))
+                return gaussx_linalg.solve(prior_cov, direction, solver=lx.CG(tol, tol))
 
             def background_cost(control):
                 departure = control - prior_mean
@@ -114,9 +116,11 @@ def _reference_analysis(
                 misfit * apply_obs_precision(misfit)
             )
 
-        inner = gaussx.CGSolver(rtol=tol, atol=tol, max_steps=n_inner, throw=False)
+        inner = gaussx_linalg.CGSolver(
+            rtol=tol, atol=tol, max_steps=n_inner, throw=False
+        )
         for _ in range(n_outer):
-            hessian = gaussx.gauss_newton_operator(
+            hessian = gaussx_linalg.gauss_newton_operator(
                 control_residual,
                 control,
                 noise_precision=apply_obs_precision,

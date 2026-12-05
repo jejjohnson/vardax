@@ -6,8 +6,8 @@ a posterior adapter never materialises the covariance matrix. Instead it
 builds a lineax operator for the Hessian (or precision) at the analysis
 point, and inverses, diagonals (pointwise variances), and ensemble
 estimates are delegated to
-[gaussx](https://jejjohnson.github.io/gaussx/) — `gaussx.inv`,
-`gaussx.diag`, and `gaussx.ensemble_covariance` — so structured and
+[gaussx](https://jejjohnson.github.io/gaussx/) — `gaussx_linalg.inv`,
+`gaussx_linalg.diag`, and `gaussx_infer.ensemble_covariance` — so structured and
 iterative solves come for free. See
 [Posterior Covariance](https://jejjohnson.github.io/vardax/posterior-covariance/) in the Mathematical
 Reference for derivations and when each approximation is trustworthy.

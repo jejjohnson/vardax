@@ -8,7 +8,7 @@ errors.
 
 from __future__ import annotations
 
-import gaussx
+import gaussx_linalg
 import jax
 import jax.numpy as jnp
 import lineax as lx
@@ -145,7 +145,7 @@ def _structured_covariances():
                 lx.DiagonalLinearOperator(jnp.arange(1.0, 7.0).reshape(2, 3)), psd
             ),
         ),
-        "kronecker": (jnp.zeros(6), gaussx.Kronecker(left, right)),
+        "kronecker": (jnp.zeros(6), gaussx_linalg.Kronecker(left, right)),
         "dense": (
             jnp.zeros(4),
             lx.MatrixLinearOperator(jnp.asarray(root @ root.T + np.eye(4)), psd),

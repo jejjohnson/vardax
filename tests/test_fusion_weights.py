@@ -9,7 +9,7 @@ give a model the same weighted likelihood.
 from __future__ import annotations
 
 import einx
-import gaussx
+import gaussx_linalg
 import jax
 import jax.numpy as jnp
 import lineax as lx
@@ -107,15 +107,15 @@ def _dense_fused_r():
 def test_obs_cov_op_is_block_diag_and_solves_like_the_dense_r():
     """R = blockdiag(Rᵢ / αᵢ), with a flattened 2-D block (#191)."""
     covariance = _registry_of_three().obs_cov_op()
-    assert isinstance(covariance, gaussx.BlockDiag)
+    assert isinstance(covariance, gaussx_linalg.BlockDiag)
     assert lx.is_positive_semidefinite(covariance)
     dense = _dense_fused_r()
     vector = jnp.arange(1.0, 10.0, dtype=dense.dtype)
     assert jnp.allclose(covariance.mv(vector), dense @ vector, rtol=1e-5)
-    solved = gaussx.solve(covariance, vector)
+    solved = gaussx_linalg.solve(covariance, vector)
     assert jnp.allclose(solved, jnp.linalg.solve(dense, vector), rtol=1e-4)
     assert jnp.allclose(
-        gaussx.logdet(covariance), jnp.linalg.slogdet(dense)[1], rtol=1e-4
+        gaussx_linalg.logdet(covariance), jnp.linalg.slogdet(dense)[1], rtol=1e-4
     )
 
 

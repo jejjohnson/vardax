@@ -63,8 +63,8 @@ vardax deliberately implements only the variational-DA layer:
 
 - **Linear algebra delegates to [gaussx](https://jejjohnson.github.io/gaussx/).**
   Covariances are lazy lineax operators; inverses, diagonals, and ensemble
-  covariances route through `gaussx.inv`, `gaussx.diag`, and
-  `gaussx.ensemble_covariance` rather than being materialised here.
+  covariances route through `gaussx_linalg.inv`, `gaussx_linalg.diag`, and
+  `gaussx_infer.ensemble_covariance` rather than being materialised here.
 - **Orchestration delegates to [pipekit-cycle](https://github.com/jejjohnson/pipekit).**
   Every model exposes `.as_analysis_step()`, returning an object that
   satisfies the pipekit `AnalysisStep` Protocol, and the

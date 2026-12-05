@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 import equinox as eqx
-import gaussx
+import gaussx_linalg
 import jax
 import jax.numpy as jnp
 from jaxtyping import Array, Float
@@ -216,7 +216,7 @@ class MultiInstrumentFusion(eqx.Module):
             x: State x shared by all instruments.
             observations: Observations yᵢ keyed by instrument id, one for every
                 instrument in the registry.
-            solver: Linear solver for Σ̃_ε,i⁻¹ rᵢ. Default ``None``: ``gaussx.solve``'s
+            solver: Linear solver for Σ̃_ε,i⁻¹ rᵢ. Default ``None``: ``gaussx_linalg.solve``'s
                 structural dispatch, a direct solve (closed form for a diagonal Σ_ε,i).
 
         Returns:
@@ -232,13 +232,13 @@ class MultiInstrumentFusion(eqx.Module):
             # rᵢ = mᵢ ⊙ (yᵢ − hᵢ(x))
             residual = spec.mask * innovation
             # Σ̃_ε,i = Mᵢ Σ_ε,i Mᵢ + (I − Mᵢ), so masked cells drop out
-            masked_covariance = gaussx.masked_obs_covariance(
+            masked_covariance = gaussx_linalg.masked_obs_covariance(
                 as_covariance(spec.obs_cov_op), spec.mask
             )
             flat_residual = _flatten(residual)
             # Σ̃_ε,i⁻¹ rᵢ on flat vectors, as gaussx's direct solve treats the columns of
             # a 2-D right-hand side as separate systems
-            whitened = gaussx.solve(
+            whitened = gaussx_linalg.solve(
                 _flat_covariance(masked_covariance), flat_residual, solver=solver
             )
             # rᵢᵀ Σ̃_ε,i⁻¹ rᵢ; jnp, not einx: an instrument may have no observations
@@ -254,7 +254,7 @@ class MultiInstrumentFusion(eqx.Module):
         a model given both minimises the weighted fused cost.
 
         Returns:
-            A `gaussx.BlockDiag` on the concatenated observation vector, so solves and
+            A `gaussx_linalg.BlockDiag` on the concatenated observation vector, so solves and
             factors work block by block.
         """
         instrument_ids = sorted(self.registry.entries)
@@ -267,7 +267,7 @@ class MultiInstrumentFusion(eqx.Module):
             )
         # Σ_ε,i / αᵢ
         blocks = [
-            gaussx.scaled_operator(
+            gaussx_linalg.scaled_operator(
                 _flat_covariance(self.registry.entries[instrument_id].obs_cov_op),
                 1.0 / self.weight(instrument_id),
                 tags=lx.positive_semidefinite_tag,
@@ -275,7 +275,7 @@ class MultiInstrumentFusion(eqx.Module):
             for instrument_id in instrument_ids
         ]
         # blockdiag(Σ_ε,1 / α₁, …, Σ_ε,k / α_k)
-        return gaussx.BlockDiag(*blocks)
+        return gaussx_linalg.BlockDiag(*blocks)
 
     def to_observation_operator(self) -> _FlattenedMultiInstrument:
         """Adapt to the strict ``pipekit_cycle.ObservationOperator`` protocol.
@@ -294,7 +294,7 @@ def _flatten(array: Float[Array, ...]) -> Float[Array, " M"]:
 
 
 def _flat_covariance(cov: lx.AbstractLinearOperator) -> lx.AbstractLinearOperator:
-    """``cov`` on flattened vectors, as a `gaussx.BlockDiag` block must act.
+    """``cov`` on flattened vectors, as a `gaussx_linalg.BlockDiag` block must act.
 
     Args:
         cov: A covariance Σ_ε,i on an instrument's observation shape.

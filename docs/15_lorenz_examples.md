@@ -358,7 +358,7 @@ truth_l96 = batch_l96.target[0]  # (S, T + 1, D_x) → (T + 1, D_x)
 This is the realistic operational scenario: structured spatial prior, incremental solver ([chapter 8](08_incremental_4dvar.md)), AK-style or masked observations.
 
 The Matérn-3/2 covariance on the periodic grid with length scale $\ell = 4$ sites and unit variance depends only on the ring distance $d_{ij} = \min(\vert i - j \vert, D_x - \vert i - j \vert)$ between sites $i$ and $j$, so it is circulant; here it is a dense $D_x \times D_x$ matrix.
-`gaussx.Toeplitz` would store it by its first column; the dense matrix keeps the example short.
+`gaussx_linalg.Toeplitz` would store it by its first column; the dense matrix keeps the example short.
 The forward model is one RK4 step written on the page, which forward- and reverse-mode autodiff both see through, as the Gauss-Newton loop needs.
 The background is the true initial state plus noise drawn from the same scale as $\gmat{\Sigma}_x$.
 

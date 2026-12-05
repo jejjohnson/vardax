@@ -9,23 +9,23 @@ from __future__ import annotations
 from typing import Any
 
 import equinox as eqx
-import gaussx
+import gaussx_linalg
 from jaxtyping import Array, Float
 import lineax as lx
 import numpy as np
 
 from .container import Posterior
 
-# gaussx.diag_inv: a dense Cholesky up to this size, then Hutchinson
+# gaussx_linalg.diag_inv: a dense Cholesky up to this size, then Hutchinson
 _DIAG_INV_DENSE_LIMIT = 2048
 # its exact structured paths at any size
 _DIAG_INV_STRUCTURED = (
     lx.DiagonalLinearOperator,
-    gaussx.BlockDiag,
-    gaussx.BlockTriDiag,
-    gaussx.Kronecker,
-    gaussx.KroneckerSum,
-    gaussx.LowRankUpdate,
+    gaussx_linalg.BlockDiag,
+    gaussx_linalg.BlockTriDiag,
+    gaussx_linalg.Kronecker,
+    gaussx_linalg.KroneckerSum,
+    gaussx_linalg.LowRankUpdate,
 )
 
 
@@ -109,16 +109,16 @@ class GaussianMarkLikelihood(eqx.Module):
         try:
             if precision is not None and _has_exact_diag_inv(precision):
                 # diag(Σ_x|y) = diag(Λ_x|y⁻¹), without forming the inverse
-                return gaussx.diag_inv(precision)
+                return gaussx_linalg.diag_inv(precision)
             # diag(Σ_x|y)
-            return gaussx.diag(covariance)
+            return gaussx_linalg.diag(covariance)
         except (AttributeError, NotImplementedError):
             # a lazy operator does not always materialise: emit a null marker
             return None
 
 
 def _has_exact_diag_inv(precision: lx.AbstractLinearOperator) -> bool:
-    """Whether ``gaussx.diag_inv`` is exact for Λ_x|y: structured, or small enough.
+    """Whether ``gaussx_linalg.diag_inv`` is exact for Λ_x|y: structured, or small enough.
 
     Above ``_DIAG_INV_DENSE_LIMIT`` an unstructured operator would get a
     stochastic estimate, which an adapter must not switch to silently.

@@ -14,7 +14,7 @@ from typing import Any
 
 from argminax.solve import GaussNewtonCG
 import equinox as eqx
-import gaussx
+import gaussx_linalg
 import jax
 import jax.numpy as jnp
 from jaxtyping import Array, Float
@@ -223,8 +223,8 @@ class IncrementalFourDVar(eqx.Module):
             minimum.
         prior_sqrt_op: Optional control-variable root L_x with L_x L_xᵀ = Σ_x: a
             Cholesky factor, a structured operator's own square root, or a Lanczos
-            ``gaussx.sqrt(Σ_x, lanczos_order=k)`` for a large unstructured Σ_x. Default
-            ``None``: ``gaussx.sqrt(prior_cov_op)``, closed form for diagonal, Kronecker
+            ``gaussx_linalg.sqrt(Σ_x, lanczos_order=k)`` for a large unstructured Σ_x. Default
+            ``None``: ``gaussx_linalg.sqrt(prior_cov_op)``, closed form for diagonal, Kronecker
             and block-diagonal Σ_x and a dense eigendecomposition otherwise. It may be
             rectangular, D_x × D_z with Σ_x ≈ L_x L_xᵀ (e.g.
             ``lx.MatrixLinearOperator(basis.design_matrix)``): each inner system is then
@@ -480,7 +480,7 @@ class IncrementalFourDVar(eqx.Module):
                     factor: lx.AbstractLinearOperator,
                 ) -> Float[Array, " M"]:
                     # L̃_ε,t⁻¹ rₜ
-                    return gaussx.solve(factor, step_residual)
+                    return gaussx_linalg.solve(factor, step_residual)
 
                 return eqx.filter_vmap(whiten_step)(residuals, factors)
 
@@ -608,10 +608,10 @@ class IncrementalFourDVar(eqx.Module):
         return to_state(solution.value)
 
     def _prior_sqrt(self) -> lx.AbstractLinearOperator:
-        """L_x with L_x L_xᵀ = Σ_x: ``prior_sqrt_op``, else ``gaussx.sqrt(Σ_x)``."""
+        """L_x with L_x L_xᵀ = Σ_x: ``prior_sqrt_op``, else ``gaussx_linalg.sqrt(Σ_x)``."""
         if self.prior_sqrt_op is not None:
             return self.prior_sqrt_op
-        return gaussx.sqrt(self.prior_cov_op)
+        return gaussx_linalg.sqrt(self.prior_cov_op)
 
     def posterior(self, batch: Batch1D, adapter: Any = None) -> Any:
         """Analyse one window and return its [`Posterior`][vardax.Posterior].

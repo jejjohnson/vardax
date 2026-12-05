@@ -71,8 +71,8 @@ $\vect{x}_0^\star = \gvect{\mu}_x + \mat{L}_x \vect{z}^\star$.
 
 `IncrementalConfig(cvt=True)` (the default) uses it. $\mat{L}_x$ is
 `prior_sqrt_op=` when given (a Cholesky factor, a structured
-operator's own square root, or `gaussx.sqrt(prior_cov_op, lanczos_order=k)` for a
-large unstructured $\gmat{\Sigma}_x$), else `gaussx.sqrt(prior_cov_op)`: closed form
+operator's own square root, or `gaussx_linalg.sqrt(prior_cov_op, lanczos_order=k)` for a
+large unstructured $\gmat{\Sigma}_x$), else `gaussx_linalg.sqrt(prior_cov_op)`: closed form
 for diagonal, Kronecker and block-diagonal $\gmat{\Sigma}_x$, a dense
 eigendecomposition otherwise. `cvt=False` keeps the state-space solve, with the background residual whitened by the Cholesky factor of $\gmat{\Sigma}_x$.
 
@@ -103,7 +103,7 @@ Every cell is observed through an averaging kernel [](#eq-averaging-kernel) with
 from argminax.solve import GaussNewtonCG
 import einx
 import equinox as eqx
-import gaussx as gx
+import gaussx_linalg
 import jax
 import jax.numpy as jnp
 import lineax as lx
@@ -151,8 +151,8 @@ row_corr = gaussian_corr(4)  # (Y, Y) PSD op
 # Σ_col
 col_corr = gaussian_corr(5)  # (X, X) PSD op
 # today (gaussx)
-# Σ_x = Σ_row ⊗ Σ_col, whose square root gaussx.sqrt computes factor by factor
-prior_cov = gx.Kronecker(  # (D_x, D_x) PSD op
+# Σ_x = Σ_row ⊗ Σ_col, whose square root gaussx_linalg.sqrt computes factor by factor
+prior_cov = gaussx_linalg.Kronecker(  # (D_x, D_x) PSD op
     row_corr, col_corr, tags=lx.positive_semidefinite_tag
 )
 # J_x̂ = I
@@ -288,7 +288,7 @@ inner_solver = lx.CG(atol=1e-6, rtol=1e-6, max_steps=20)
 state_struct = jax.ShapeDtypeStruct((20,), jnp.float32)
 # today (gaussx)
 # L_x L_xᵀ = Σ_x, here L_x = L_row ⊗ L_col
-prior_sqrt = gx.sqrt(prior_cov)  # (D_x, D_x) op
+prior_sqrt = gaussx_linalg.sqrt(prior_cov)  # (D_x, D_x) op
 # L_xᵀ
 prior_sqrt_t = prior_sqrt.transpose()  # (D_x, D_x) op
 
@@ -495,8 +495,8 @@ Almost never, for operational work. `IncrementalFourDVar` is faster
 and produces the same answer. Use `StrongFourDVar` only when:
 
 - $\gmat{\Sigma}_x$ is large, unstructured and has no cheap square root, so
-  `gaussx.sqrt` would fall back to a dense eigendecomposition. Pass a
-  Lanczos square root (`prior_sqrt_op=gaussx.sqrt(prior_cov_op, lanczos_order=k)`)
+  `gaussx_linalg.sqrt` would fall back to a dense eigendecomposition. Pass a
+  Lanczos square root (`prior_sqrt_op=gaussx_linalg.sqrt(prior_cov_op, lanczos_order=k)`)
   or use `cvt=False` before giving up on the incremental solver.
 - You want to swap in a custom optimistix minimiser (e.g.
   `optx.LevenbergMarquardt` for very nonlinear cases). Incremental

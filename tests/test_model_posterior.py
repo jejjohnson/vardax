@@ -10,8 +10,8 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-import gaussx
-from gaussx._primitives._inv import InverseOperator
+import gaussx_linalg
+from gaussx_linalg._primitives._inv import InverseOperator
 import jax
 import jax.numpy as jnp
 import lineax as lx
@@ -166,7 +166,7 @@ def test_diagonal_posterior_is_closed_form(monkeypatch):
     # the unobserved cell keeps its prior variance
     mask = jnp.array([1.0, 1.0, 0.0, 1.0])
     expected = 1.0 / (1.0 / variances + mask / noise)
-    assert jnp.allclose(gaussx.diag(posterior.cov), expected, rtol=1e-5)
+    assert jnp.allclose(gaussx_linalg.diag(posterior.cov), expected, rtol=1e-5)
 
 
 def test_inverse_operator_stays_a_gaussx_inverse():

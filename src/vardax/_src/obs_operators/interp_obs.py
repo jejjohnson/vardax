@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import equinox as eqx
-import gaussx
+import gaussx_linalg
 import jax
 import jax.numpy as jnp
 from jaxtyping import Array, ArrayLike, Float, Int
@@ -104,7 +104,7 @@ class InterpObs(eqx.Module):
     ) -> lx.AbstractLinearOperator:
         """Tangent-linear operator at ``x``: J_h = H, since h is linear.
 
-        ``gaussx.interpolation_operator`` holds the stencil, so it plugs straight into
+        ``gaussx_linalg.interpolation_operator`` holds the stencil, so it plugs straight into
         the Gauss-Newton Hessian of ``IncrementalFourDVar`` and into
         ``LaplaceCovariance``, and ``op.transpose().mv(y)`` is its scatter-add.
 
@@ -122,7 +122,7 @@ class InterpObs(eqx.Module):
         # vec; jnp.ravel, not einx: einx raises on a zero-size state at mv time
         flatten_state = lx.FunctionLinearOperator(jnp.ravel, state_structure)
         # W, the gather of the four corners, with its scatter-add transpose
-        interpolation = gaussx.interpolation_operator(
+        interpolation = gaussx_linalg.interpolation_operator(
             self.indices,
             self.weights.astype(x.dtype),
             self.grid_shape[0] * self.grid_shape[1],
