@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.1](https://github.com/jejjohnson/vardax/compare/v0.5.0...v0.5.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* **deps:** declare gaussx-linalg and gaussx-infer in place of gaussx ([#337](https://github.com/jejjohnson/vardax/issues/337)) ([bd1d576](https://github.com/jejjohnson/vardax/commit/bd1d57649f94d00cecc4e757a20aa455bb39716c)), closes [#336](https://github.com/jejjohnson/vardax/issues/336)
+
 ## [0.5.0](https://github.com/jejjohnson/vardax/compare/v0.4.0...v0.5.0) (2026-12-02)
 
 
