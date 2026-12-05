@@ -229,7 +229,7 @@ def test_a_large_unstructured_precision_is_never_estimated(monkeypatch):
         lx.positive_semidefinite_tag,
     )
     calls = []
-    monkeypatch.setattr(gaussx, "diag_inv", lambda *a, **k: calls.append(1))
+    monkeypatch.setattr(gaussx_linalg, "diag_inv", lambda *a, **k: calls.append(1))
     cov = lx.DiagonalLinearOperator(jnp.full(size, 0.5))
     mark = GaussianMarkLikelihood(
         posterior=Posterior(mean=jnp.zeros(size), cov=cov, precision=precision)

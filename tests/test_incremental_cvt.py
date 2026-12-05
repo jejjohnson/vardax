@@ -194,7 +194,7 @@ def test_cvt_never_solves_against_the_prior(x64, monkeypatch):
         return original_cholesky(operator, *args, **kwargs)
 
     monkeypatch.setattr(lx, "linear_solve", recording_solve)
-    monkeypatch.setattr(gaussx, "cholesky", recording_cholesky)
+    monkeypatch.setattr(gaussx_linalg, "cholesky", recording_cholesky)
 
     _model(B_op, R_op, n_outer=1, n_inner=10, cvt=True)(batch)
     assert solved_against_prior and not any(solved_against_prior)
