@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import einx
 import gaussx_infer
 import gaussx_linalg
 import jax
@@ -31,7 +32,7 @@ def _linear_gaussian(key):
     The jitter keeps cond(Σ_x) small enough for the default CG on Σ_x⁻¹.
     """
     sites = jnp.linspace(0.0, 1.0, N_STATE)
-    gap = (sites[:, None] - sites[None, :]) / 0.05
+    gap = einx.subtract("a, b -> a b", sites, sites) / 0.05
     prior_cov = jnp.exp(-0.5 * gap**2) + 0.05 * jnp.eye(N_STATE)
     footprint = jr.normal(key, (N_OBS, N_STATE)) / jnp.sqrt(N_STATE)
     obs_cov = 0.05 * jnp.eye(N_OBS)
@@ -219,7 +220,7 @@ def _incremental_window(n_inner, tol, cvt=True, n_outer=2):
     """A one-time window: smooth Σ_x on 30 cells, every third cell observed."""
     n_cells = 30
     cells = jnp.arange(n_cells, dtype=float)
-    gap = jnp.abs(cells[:, None] - cells[None, :]) / 4.0
+    gap = jnp.abs(einx.subtract("a, b -> a b", cells, cells)) / 4.0
     # the jitter keeps cond(Σ_x) small enough for the default CG on Σ_x⁻¹
     prior_cov = jnp.exp(-0.5 * gap**2) + 0.05 * jnp.eye(n_cells)
     observed = jnp.eye(n_cells)[::3]
@@ -237,7 +238,8 @@ def _incremental_window(n_inner, tol, cvt=True, n_outer=2):
         config=vdx.IncrementalConfig(cvt=cvt),
     )
     obs = jnp.sin(cells[::3] / 4.0)
-    batch = vdx.Batch1D(input=obs[None, None], mask=jnp.ones((1, 1, n_obs)))
+    window = einx.id("m -> 1 1 m", obs)
+    batch = vdx.Batch1D(input=window, mask=jnp.ones((1, 1, n_obs)))
     return model, batch
 
 
@@ -311,3 +313,55 @@ def test_added_increment_cov_reaches_samples_and_exported_variances(x64, cvt):
     exported = vdx.GaussianMarkLikelihood(added).to_dict()["cov_diag"]
     np.testing.assert_allclose(exported, jnp.diag(dense), rtol=1e-8)
     assert added.sample(jr.key(0), 4).shape == (4, added.mean.shape[0])
+
+
+_FOOTPRINT = np.random.default_rng(0).normal(size=(5, 3))
+
+
+@jax.custom_vjp
+def _reverse_only(x):
+    """h(x) = F exp(x), with only a reverse-mode rule."""
+    return jnp.asarray(_FOOTPRINT) @ jnp.exp(x)
+
+
+_reverse_only.defvjp(
+    lambda x: (_reverse_only(x), x),
+    lambda x, cotangent: ((jnp.asarray(_FOOTPRINT).T @ cotangent) * jnp.exp(x),),
+)
+
+
+def _both_modes(x):
+    return jnp.asarray(_FOOTPRINT) @ jnp.exp(x)
+
+
+def _exp_model(obs_fn, mode, **obs_kwargs):
+    def eye(n):
+        return lx.IdentityLinearOperator(jax.ShapeDtypeStruct((n,), jnp.float64))
+
+    return vdx.IncrementalFourDVar(
+        forward=_Static(),
+        obs_op=vdx.CallableObs(fn=obs_fn, **obs_kwargs),
+        prior_mean=jnp.zeros(3),
+        prior_cov_op=eye(3),
+        obs_cov_op=eye(5),
+        solver=_inner_solver(2, 1e-14),
+        n_outer=2,
+        config=vdx.IncrementalConfig(jac=mode, covariance_tol=1e-12),
+    )
+
+
+def test_a_reverse_mode_only_model_reports_the_same_increment_cov(x64):
+    obs = _both_modes(jnp.full(3, 0.2)) + 0.1
+    window = einx.id("m -> 1 1 m", obs)
+    batch = vdx.Batch1D(input=window, mask=jnp.ones((1, 1, 5)))
+    solver = gaussx_infer.BayesCGSolver(max_steps=2, rtol=0.0, atol=0.0)
+    forward = _exp_model(_both_modes, "fwd").posterior(batch, increment_solver=solver)
+    reverse = _exp_model(_reverse_only, "bwd", jac="bwd", materialise=True).posterior(
+        batch, increment_solver=solver
+    )
+    np.testing.assert_allclose(
+        _dense(reverse.increment_cov, 3),
+        _dense(forward.increment_cov, 3),
+        rtol=1e-8,
+        atol=1e-12,
+    )

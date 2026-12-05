@@ -828,22 +828,20 @@ class IncrementalFourDVar(eqx.Module):
             # r̃(c), flattened
             return ravel_pytree(whitened_residuals(control, None))[0]
 
-        # r̃(c⁽ⁿ⁻¹⁾) and v ↦ J̃ v
-        residuals, tangent = jax.linearize(stacked, last_control)
-        # w ↦ J̃ᵀ w
-        cotangent = jax.linear_transpose(tangent, last_control)
+        residuals, tangent, cotangent = _residual_linearisation(
+            stacked, last_control, self.config.jac
+        )
 
         def normal_mv(vector: Float[Array, " C"]) -> Float[Array, " C"]:
             # J̃ᵀ J̃ v
-            (back,) = cotangent(tangent(vector))
-            return back
+            return cotangent(tangent(vector))
 
         structure = jax.ShapeDtypeStruct(last_control.shape, last_control.dtype)
         normal = lx.FunctionLinearOperator(
             normal_mv, structure, lx.positive_semidefinite_tag
         )
         # J̃ᵀ r̃(c⁽ⁿ⁻¹⁾)
-        (gradient,) = cotangent(residuals)
+        gradient = cotangent(residuals)
         # δc ~ 𝒩(δc_m, Σ_m)
         increment, _ = gaussx_infer.bayes_cg(
             normal, -gradient, solver=solver, prior_cov=prior_cov
@@ -906,3 +904,40 @@ class _IncrementalFourDVarAnalysisStep(eqx.Module):
             obs_op=obs_op,
             obs_err_cov=obs_err_cov,
         )
+
+
+def _residual_linearisation(
+    stacked: Callable[[Array], Array],
+    control: Float[Array, " C"],
+    jac: str,
+) -> tuple[
+    Float[Array, " R"],
+    Callable[[Array], Array],
+    Callable[[Array], Array],
+]:
+    """r̃(c), v ↦ J̃ v and w ↦ J̃ᵀ w at ``control``, as the model's ``jac`` asks.
+
+    ``"fwd"`` linearises matrix-free with ``jax.linearize``. ``"bwd"`` forms J̃ with
+    ``jax.jacrev``, as the analysis does, so a residual with only a reverse-mode
+    rule works.
+
+    Args:
+        stacked: c ↦ r̃(c), flattened.
+        control: The control to linearise at.
+        jac: ``"fwd"`` or ``"bwd"``.
+
+    Returns:
+        Tuple ``(residuals, tangent, cotangent)``.
+    """
+    if jac == "bwd":
+        # J̃, shape (R, C)
+        jacobian = jax.jacrev(stacked)(control)
+        return stacked(control), lambda v: jacobian @ v, lambda w: w @ jacobian
+    residuals, tangent = jax.linearize(stacked, control)
+    transpose = jax.linear_transpose(tangent, control)
+
+    def cotangent(vector: Array) -> Array:
+        (back,) = transpose(vector)
+        return back
+
+    return residuals, tangent, cotangent
