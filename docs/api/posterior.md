@@ -38,6 +38,16 @@ posterior is not Gaussian.
       show_root_toc_entry: false
       members: [LaplaceCovariance, GaussNewtonHessian, EnsembleCovariance]
 
+## Solver uncertainty
+
+`bayes_cg_marginals` reads the posterior precision and reports, for each marginal variance, the variance BayesCG puts on a truncated solve.
+
+::: vardax
+    options:
+      show_root_heading: false
+      show_root_toc_entry: false
+      members: [bayes_cg_marginals]
+
 ## Likelihoods
 
 ::: vardax

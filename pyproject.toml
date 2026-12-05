@@ -42,7 +42,7 @@ dependencies = [
     "optimistix>=0.1",
     "lineax>=0.1",
     "gaussx-linalg>=0.10.0",
-    "gaussx-infer>=0.10.0",
+    "gaussx-infer>=0.11.1",
     "argminax>=0.0.4",
     "functax[jax]>=0.0.11",
     "geonnax",
@@ -269,6 +269,11 @@ output = "reports/coverage.xml"
 override-dependencies = [
     "functax[jax] @ git+https://github.com/jejjohnson/functax@v0.0.13",
     "pipekit-ops @ git+https://github.com/jejjohnson/pipekit@pipekit-train-v0.3.3#subdirectory=packages/pipekit-ops",
+    # argminax and integrix ask for the gaussx packages at gaussx-v0.10.0; BayesCG
+    # (gaussx#909) is first in gaussx-infer-v0.11.1, so hold all three on that commit.
+    "gaussx-infer @ git+https://github.com/jejjohnson/gaussx@gaussx-infer-v0.11.1#subdirectory=packages/gaussx-infer",
+    "gaussx-linalg @ git+https://github.com/jejjohnson/gaussx@gaussx-infer-v0.11.1#subdirectory=packages/gaussx-linalg",
+    "gaussx-sketch @ git+https://github.com/jejjohnson/gaussx@gaussx-infer-v0.11.1#subdirectory=packages/gaussx-sketch",
 ]
 
 [tool.uv.sources]
@@ -276,11 +281,12 @@ override-dependencies = [
 # dual_solve behind IncrementalFourDVar, ThreeDVar and DualThreeDVar. v0.1.1 is the
 # first that declares the split gaussx packages in place of gaussx.
 argminax = { git = "https://github.com/jejjohnson/argminax", tag = "v0.1.1" }
-# Both gaussx packages name the same tag, gaussx-v0.10.0. argminax and integrix declare
-# them as direct `@gaussx-v0.10.0` URLs; uv allows one URL per package and reads
-# `tag =` as a different one, so these are `rev =`.
-gaussx-linalg = { git = "https://github.com/jejjohnson/gaussx", subdirectory = "packages/gaussx-linalg", rev = "gaussx-v0.10.0" }
-gaussx-infer = { git = "https://github.com/jejjohnson/gaussx", subdirectory = "packages/gaussx-infer", rev = "gaussx-v0.10.0" }
+# Both gaussx packages name the same tag, gaussx-infer-v0.11.1, the first with
+# BayesCGSolver; the overrides above hold argminax's and integrix's gaussx-v0.10.0
+# URLs on it. uv reads `tag =` as a different URL from the override, so these are
+# `rev =`.
+gaussx-linalg = { git = "https://github.com/jejjohnson/gaussx", subdirectory = "packages/gaussx-linalg", rev = "gaussx-infer-v0.11.1" }
+gaussx-infer = { git = "https://github.com/jejjohnson/gaussx", subdirectory = "packages/gaussx-infer", rev = "gaussx-infer-v0.11.1" }
 # v0.1.0 is the first tag with ConvLSTMCell and ConvGRUCell, behind RecurrentRule.
 geonnax = { git = "https://github.com/jejjohnson/geonnax", tag = "v0.1.0" }
 # The linear interpolation stencils of InterpObs and GridPointObs. integrix v0.0.11

@@ -46,6 +46,11 @@ class Posterior(eqx.Module):
         precision: Λ_x|y = Σ_x|y⁻¹ when an adapter built ``cov`` by inverting it,
             or ``None``. It gives the marginal variances through
             ``gaussx_linalg.diag_inv`` without forming the inverse.
+        increment_cov: Σ_m of an incremental 4D-Var's Gauss–Newton increment at the
+            analysis, the variance BayesCG reports over the part of that solve
+            truncated CG did not reach, mapped to the state; ``None`` unless asked
+            for (``IncrementalFourDVar.posterior(increment_solver=...)``). It is
+            reported beside ``cov`` and added to it only on request.
 
     Examples:
         >>> import jax.numpy as jnp
@@ -84,6 +89,7 @@ class Posterior(eqx.Module):
     basis: lx.AbstractLinearOperator | None = None
     coefficient_cov: lx.AbstractLinearOperator | None = None
     precision: lx.AbstractLinearOperator | None = None
+    increment_cov: lx.AbstractLinearOperator | None = None
 
     def sample(
         self, key: PRNGKeyArray, n_samples: int

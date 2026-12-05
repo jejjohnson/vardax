@@ -9,6 +9,7 @@ sample covariance of an ensemble, and
 
 from __future__ import annotations
 
+from ._bayes_cg import bayes_cg_marginals
 from .adapter import GaussianMarkLikelihood
 from .container import Posterior
 from .ensemble import EnsembleCovariance
@@ -21,4 +22,5 @@ __all__ = [
     "GaussianMarkLikelihood",
     "LaplaceCovariance",
     "Posterior",
+    "bayes_cg_marginals",
 ]

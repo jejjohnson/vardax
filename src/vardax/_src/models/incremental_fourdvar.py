@@ -10,12 +10,16 @@ x₀ = μ_x + L_x z, L_x L_xᵀ = Σ_x.
 from __future__ import annotations
 
 from collections.abc import Callable
+import dataclasses
+import functools
 from typing import Any
 
 from argminax.solve import GaussNewtonCG
 import equinox as eqx
+import gaussx_infer
 import gaussx_linalg
 import jax
+from jax.flatten_util import ravel_pytree
 import jax.numpy as jnp
 from jaxtyping import Array, Float
 import lineax as lx
@@ -465,41 +469,63 @@ class IncrementalFourDVar(eqx.Module):
             window_obs: Float[Array, "T_plus_1 M"],
             window_mask: Float[Array, "T_plus_1 M"],
         ) -> Float[Array, " N"]:
-            def step_factor(step_mask: Float[Array, " M"]) -> lx.AbstractLinearOperator:
-                # L̃_ε,t L̃_ε,tᵀ = Σ̃_ε,t = Mₜ Σ_ε Mₜ + (I − Mₜ), factored once per
-                # window, so masked entries drop out of the likelihood
-                return masked_cholesky(obs_covariance, step_mask)
-
-            factors = eqx.filter_vmap(step_factor)(window_mask)
-
-            def whiten_obs(
-                residuals: Float[Array, "T_plus_1 M"],
-            ) -> Float[Array, "T_plus_1 M"]:
-                def whiten_step(
-                    step_residual: Float[Array, " M"],
-                    factor: lx.AbstractLinearOperator,
-                ) -> Float[Array, " M"]:
-                    # L̃_ε,t⁻¹ rₜ
-                    return gaussx_linalg.solve(factor, step_residual)
-
-                return eqx.filter_vmap(whiten_step)(residuals, factors)
-
-            # ŷₜ(x₀) = mₜ ⊙ h(xₜ), shared with the posterior adapters
-            observed = observed_trajectory(self, window_mask)
-            # mₜ ⊙ yₜ
-            masked_observations = window_mask * window_obs
-
-            def residual(
-                initial_state: Float[Array, " N"],
-            ) -> Float[Array, "T_plus_1 M"]:
-                # rₜ = mₜ ⊙ yₜ − ŷₜ(x₀)
-                return masked_observations - observed(initial_state)
-
+            residual, whiten_obs = self._window_residuals(
+                window_obs, window_mask, obs_covariance
+            )
             return self._gauss_newton(residual, whiten_obs)
 
         return jax.vmap(analyse_window_obs)(
             fill_gaps(batch.input, batch.mask), batch.mask
         )
+
+    def _window_residuals(
+        self,
+        window_obs: Float[Array, "T_plus_1 M"],
+        window_mask: Float[Array, "T_plus_1 M"],
+        obs_covariance: lx.AbstractLinearOperator,
+    ) -> tuple[Callable[[Array], Array], Callable[[Array], Array]]:
+        """The misfit x₀ ↦ r(x₀) of one gridded window and its whitening r ↦ L̃_ε⁻¹ r.
+
+        Args:
+            window_obs: The window's observations yₜ, gaps filled.
+            window_mask: The window's mask mₜ.
+            obs_covariance: Σ_ε at one time.
+
+        Returns:
+            Tuple ``(residual, whiten_obs)``.
+        """
+
+        def step_factor(step_mask: Float[Array, " M"]) -> lx.AbstractLinearOperator:
+            # L̃_ε,t L̃_ε,tᵀ = Σ̃_ε,t = Mₜ Σ_ε Mₜ + (I − Mₜ), factored once per
+            # window, so masked entries drop out of the likelihood
+            return masked_cholesky(obs_covariance, step_mask)
+
+        factors = eqx.filter_vmap(step_factor)(window_mask)
+
+        def whiten_obs(
+            residuals: Float[Array, "T_plus_1 M"],
+        ) -> Float[Array, "T_plus_1 M"]:
+            def whiten_step(
+                step_residual: Float[Array, " M"],
+                factor: lx.AbstractLinearOperator,
+            ) -> Float[Array, " M"]:
+                # L̃_ε,t⁻¹ rₜ
+                return gaussx_linalg.solve(factor, step_residual)
+
+            return eqx.filter_vmap(whiten_step)(residuals, factors)
+
+        # ŷₜ(x₀) = mₜ ⊙ h(xₜ), shared with the posterior adapters
+        observed = observed_trajectory(self, window_mask)
+        # mₜ ⊙ yₜ
+        masked_observations = window_mask * window_obs
+
+        def residual(
+            initial_state: Float[Array, " N"],
+        ) -> Float[Array, "T_plus_1 M"]:
+            # rₜ = mₜ ⊙ yₜ − ŷₜ(x₀)
+            return masked_observations - observed(initial_state)
+
+        return residual, whiten_obs
 
     def _analyse_points(
         self, batch: PointObsBatch, num_steps: int
@@ -561,6 +587,97 @@ class IncrementalFourDVar(eqx.Module):
         Returns:
             The analysis x₀⋆.
         """
+        whitened_residuals, control, to_state, _ = self._control_problem(
+            residual, whiten_obs
+        )
+        return to_state(self._solve_control(whitened_residuals, control))
+
+    def _solve_control(
+        self,
+        whitened_residuals: Callable[..., Any],
+        control: Array,
+        increments: int | None = None,
+    ) -> Float[Array, " C"]:
+        """The control that ``solver`` reaches from ``control`` in ``increments`` steps.
+
+        Args:
+            whitened_residuals: c ↦ r̃(c).
+            control: The first control c⁽⁰⁾.
+            increments: Gauss–Newton increments to apply; ``None`` for ``n_outer``.
+
+        Returns:
+            The control after those increments, c⋆ for ``n_outer``.
+        """
+        increments = self.n_outer if increments is None else increments
+        if increments == 0:
+            return control
+        return self._least_squares(whitened_residuals, control, increments).value
+
+    def _least_squares(
+        self, whitened_residuals: Callable[..., Any], control: Array, increments: int
+    ) -> optx.Solution:
+        """``least_squares`` with ``solver`` for at most ``increments`` increments."""
+        return least_squares(
+            self.solver,
+            whitened_residuals,
+            control,
+            adjoint=self.solver_adjoint,
+            # each optimistix step linearises at the accepted iterate and proposes
+            # the next, so k increments take k + 1 steps
+            max_steps=increments + 1,
+            jac=self.config.jac,
+        )
+
+    def _last_increment_start(
+        self, whitened_residuals: Callable[..., Any], control: Array
+    ) -> Float[Array, " C"]:
+        """The iterate c⁽ᵏ⁻¹⁾ the analysis's last increment started from.
+
+        A solver with outer tolerances can stop before ``n_outer`` increments: the
+        analysis then takes s steps, s − 1 increments, and the last one starts
+        after s − 2. The replay picks that count at run time from the n_outer
+        candidates.
+
+        Args:
+            whitened_residuals: c ↦ r̃(c).
+            control: The first control c⁽⁰⁾.
+
+        Returns:
+            c⁽ᵏ⁻¹⁾.
+        """
+        # s, the steps the analysis took
+        steps = self._least_squares(whitened_residuals, control, self.n_outer).stats[
+            "num_steps"
+        ]
+        # k − 1 = s − 2 increments, at least none
+        before_last = jnp.clip(steps - 2, 0, self.n_outer - 1)
+        branches = [
+            functools.partial(self._solve_control, whitened_residuals, control, count)
+            for count in range(self.n_outer)
+        ]
+        return jax.lax.switch(before_last, branches)
+
+    def _control_problem(
+        self,
+        residual: Callable[[Array], Array],
+        whiten_obs: Callable[[Array], Array],
+    ) -> tuple[
+        Callable[..., Any],
+        Float[Array, " C"],
+        Callable[[Array], Array],
+        lx.AbstractLinearOperator | None,
+    ]:
+        """The whitened residuals r̃(c), the first control and the map c ↦ x₀.
+
+        Args:
+            residual: x₀ ↦ r(x₀), masked or whitened observation misfits.
+            whiten_obs: r ↦ L̃_ε⁻¹ r, with L̃_ε L̃_εᵀ = Σ̃_ε.
+
+        Returns:
+            Tuple ``(whitened_residuals, control, to_state, control_map)``:
+            ``control_map`` is Φ of x₀ = μ_x + Φ c, L_x with ``config.cvt``, and
+            ``None`` (the identity) for a state-space control.
+        """
         config = self.config
         prior_mean = self.prior_mean
 
@@ -577,6 +694,7 @@ class IncrementalFourDVar(eqx.Module):
 
             # z has the input size of L_x: D_x for a square root, D_z ≪ D_x for features
             control = jnp.zeros(prior_sqrt.in_structure().shape, prior_mean.dtype)
+            control_map = prior_sqrt
         else:
             whiten_prior = whitener(self.prior_cov_op)
 
@@ -588,6 +706,7 @@ class IncrementalFourDVar(eqx.Module):
                 return whiten_prior(control - prior_mean)
 
             control = prior_mean
+            control_map = None
 
         def whitened_residuals(
             control: Float[Array, " C"], _args: Any
@@ -595,17 +714,7 @@ class IncrementalFourDVar(eqx.Module):
             # r̃(c) = (r_b(c), L̃_ε⁻¹ r(x₀(c)))
             return background_residual(control), whiten_obs(residual(to_state(control)))
 
-        solution = least_squares(
-            self.solver,
-            whitened_residuals,
-            control,
-            adjoint=self.solver_adjoint,
-            # each optimistix step linearises at the accepted iterate and proposes
-            # the next, so n_outer increments take n_outer + 1 steps
-            max_steps=self.n_outer + 1,
-            jac=config.jac,
-        )
-        return to_state(solution.value)
+        return whitened_residuals, control, to_state, control_map
 
     def _prior_sqrt(self) -> lx.AbstractLinearOperator:
         """L_x with L_x L_xᵀ = Σ_x: ``prior_sqrt_op``, else ``gaussx_linalg.sqrt(Σ_x)``."""
@@ -613,7 +722,15 @@ class IncrementalFourDVar(eqx.Module):
             return self.prior_sqrt_op
         return gaussx_linalg.sqrt(self.prior_cov_op)
 
-    def posterior(self, batch: Batch1D, adapter: Any = None) -> Any:
+    def posterior(
+        self,
+        batch: Batch1D,
+        adapter: Any = None,
+        *,
+        increment_solver: gaussx_infer.BayesCGSolver | None = None,
+        increment_prior_cov: lx.AbstractLinearOperator | None = None,
+        add_increment_cov: bool = False,
+    ) -> Any:
         """Analyse one window and return its [`Posterior`][vardax.Posterior].
 
         Runs the analysis, then ``adapter(analysis, self, batch)``; the default adapter
@@ -623,18 +740,49 @@ class IncrementalFourDVar(eqx.Module):
         applied; its CG solves use ``config.covariance_tol``, or the deprecated
         ``cg_atol``, ``cg_rtol`` and ``n_inner`` when the configuration sets them.
 
+        With ``increment_solver``, the last Gauss–Newton increment, the inner solve
+        that took the iterate c⁽ᵏ⁻¹⁾ to the analysis (k ≤ ``n_outer`` increments,
+        fewer when the solver's outer tolerances stop it early), is solved again by BayesCG,
+        and its Σ_m, mapped to the state, is reported as ``increment_cov``: the
+        variance over the part of that solve truncated CG did not reach.
+        ``add_increment_cov`` also adds it to ``cov`` and drops ``basis``,
+        ``coefficient_cov`` and ``precision``, which describe the covariance without
+        it, so ``sample`` and the exported variances read the sum.
+
+            (J̃ᵀ J̃) δc = −J̃ᵀ r̃(c⁽ᵏ⁻¹⁾),   δc ~ 𝒩(δc_m, Σ_m),   Σ_m,x = Φ Σ_m Φᵀ
+
+        J̃ is the Jacobian of r̃ at c⁽ᵏ⁻¹⁾ and Φ the map of the control to x₀: L_x
+        with ``config.cvt``, else the identity. Use the inner budget of the
+        analysis, ``max_steps`` of its ``GaussNewtonCG``, as BayesCG's
+        ``max_steps``, so that the Krylov-prior mean is the increment the analysis
+        took. It costs two more analyses of the window: one to count the
+        increments and one to replay all but the last.
+
         Args:
             batch: A ``Batch1D`` holding one window.
             adapter: Optional [`PosteriorAdapter`][vardax.PosteriorAdapter],
                 e.g. [`GaussNewtonHessian`][vardax.GaussNewtonHessian].
+            increment_solver: A ``gaussx_infer.BayesCGSolver`` for the increment's
+                Σ_m; ``None``, the default, reports none.
+            increment_prior_cov: Σ₀ of the increment's BayesCG solve for
+                ``prior="given"``, in the control space: the identity with
+                ``config.cvt``, Σ_x without.
+            add_increment_cov: Add Σ_m,x to ``cov`` as well as reporting it.
 
         Returns:
-            The window's posterior: mean and lazy covariance.
+            The window's posterior: mean and lazy covariance, and with
+            ``increment_solver`` the increment's ``increment_cov``.
 
         Raises:
             ShapeError: If ``batch`` holds more than one window.
             UnsupportedInputError: For a point batch.
+            ConfigurationError: If ``add_increment_cov`` is set without
+                ``increment_solver``.
         """
+        if add_increment_cov and increment_solver is None:
+            raise ConfigurationError(
+                "add_increment_cov needs increment_solver=BayesCGSolver(...)."
+            )
         # lazy: the posterior adapters import the models
         from vardax._src.posterior._precision import model_posterior
         from vardax._src.posterior.laplace import DEFAULT_MAX_STEPS, LaplaceCovariance
@@ -654,7 +802,93 @@ class IncrementalFourDVar(eqx.Module):
                 atol=atol, rtol=rtol, max_steps=max(inner_steps, DEFAULT_MAX_STEPS)
             )
             adapter = LaplaceCovariance(solver=solver)
-        return model_posterior(self, batch, adapter)
+        posterior = model_posterior(self, batch, adapter)
+        if increment_solver is None:
+            return posterior
+        increment_cov = self._increment_cov(
+            batch, increment_solver, increment_prior_cov
+        )
+        if not add_increment_cov:
+            return dataclasses.replace(posterior, increment_cov=increment_cov)
+        # Σ_x|y + Σ_m,x, both PSD
+        cov = lx.TaggedLinearOperator(
+            posterior.cov + increment_cov, lx.positive_semidefinite_tag
+        )
+        # the factors Φ, Σ_z|y and the precision Λ_x|y describe Σ_x|y without
+        # Σ_m,x; drop them so sampling and exported variances read the sum
+        return dataclasses.replace(
+            posterior,
+            cov=cov,
+            increment_cov=increment_cov,
+            basis=None,
+            coefficient_cov=None,
+            precision=None,
+        )
+
+    def _increment_cov(
+        self,
+        batch: Batch1D,
+        solver: gaussx_infer.BayesCGSolver,
+        prior_cov: lx.AbstractLinearOperator | None,
+    ) -> lx.AbstractLinearOperator:
+        """Σ_m,x of the last Gauss–Newton increment of one window's analysis.
+
+        Algorithm:
+            1. Rebuild the window's whitened residuals r̃(c), run the analysis
+               to count its k increments, and replay k − 1 of them to reach
+               c⁽ᵏ⁻¹⁾.
+            2. Linearise r̃ at c⁽ᵏ⁻¹⁾: J̃, and the gradient J̃ᵀ r̃(c⁽ᵏ⁻¹⁾).
+            3. Solve (J̃ᵀ J̃) δc = −J̃ᵀ r̃(c⁽ᵏ⁻¹⁾) by BayesCG and map Σ_m to the
+               state.
+
+        Args:
+            batch: A ``Batch1D`` holding one window.
+            solver: The BayesCG solver.
+            prior_cov: Σ₀ for ``prior="given"``, in the control space.
+
+        Returns:
+            Σ_m,x = Φ Σ_m Φᵀ, a lazy PSD operator on the state.
+        """
+        obs_covariance = require_obs_cov(self.obs_cov_op)
+        window_obs = fill_gaps(batch.input, batch.mask)[0]
+        residual, whiten_obs = self._window_residuals(
+            window_obs, batch.mask[0], obs_covariance
+        )
+        whitened_residuals, control, _, control_map = self._control_problem(
+            residual, whiten_obs
+        )
+        # c⁽ᵏ⁻¹⁾, the iterate the last increment started from
+        last_control = self._last_increment_start(whitened_residuals, control)
+
+        def stacked(control: Float[Array, " C"]) -> Float[Array, " R"]:
+            # r̃(c), flattened
+            return ravel_pytree(whitened_residuals(control, None))[0]
+
+        residuals, tangent, cotangent = _residual_linearisation(
+            stacked, last_control, self.config.jac
+        )
+
+        def normal_mv(vector: Float[Array, " C"]) -> Float[Array, " C"]:
+            # J̃ᵀ J̃ v
+            return cotangent(tangent(vector))
+
+        structure = jax.ShapeDtypeStruct(last_control.shape, last_control.dtype)
+        normal = lx.FunctionLinearOperator(
+            normal_mv, structure, lx.positive_semidefinite_tag
+        )
+        # J̃ᵀ r̃(c⁽ᵏ⁻¹⁾)
+        gradient = cotangent(residuals)
+        # δc ~ 𝒩(δc_m, Σ_m)
+        increment, _ = gaussx_infer.bayes_cg(
+            normal, -gradient, solver=solver, prior_cov=prior_cov
+        )
+        if control_map is None:
+            return increment.cov
+        # Σ_m,x = L_x Σ_m L_xᵀ
+        return lx.TaggedLinearOperator(
+            control_map @ increment.cov @ control_map.transpose(),
+            lx.positive_semidefinite_tag,
+        )
 
     def as_analysis_step(self) -> _IncrementalFourDVarAnalysisStep:
         """Adapt to ``pipekit_cycle.AnalysisStep``.
@@ -706,3 +940,40 @@ class _IncrementalFourDVarAnalysisStep(eqx.Module):
             obs_op=obs_op,
             obs_err_cov=obs_err_cov,
         )
+
+
+def _residual_linearisation(
+    stacked: Callable[[Array], Array],
+    control: Float[Array, " C"],
+    jac: str,
+) -> tuple[
+    Float[Array, " R"],
+    Callable[[Array], Array],
+    Callable[[Array], Array],
+]:
+    """r̃(c), v ↦ J̃ v and w ↦ J̃ᵀ w at ``control``, as the model's ``jac`` asks.
+
+    ``"fwd"`` linearises matrix-free with ``jax.linearize``. ``"bwd"`` forms J̃ with
+    ``jax.jacrev``, as the analysis does, so a residual with only a reverse-mode
+    rule works.
+
+    Args:
+        stacked: c ↦ r̃(c), flattened.
+        control: The control to linearise at.
+        jac: ``"fwd"`` or ``"bwd"``.
+
+    Returns:
+        Tuple ``(residuals, tangent, cotangent)``.
+    """
+    if jac == "bwd":
+        # J̃, shape (R, C)
+        jacobian = jax.jacrev(stacked)(control)
+        return stacked(control), lambda v: jacobian @ v, lambda w: w @ jacobian
+    residuals, tangent = jax.linearize(stacked, control)
+    transpose = jax.linear_transpose(tangent, control)
+
+    def cotangent(vector: Array) -> Array:
+        (back,) = transpose(vector)
+        return back
+
+    return residuals, tangent, cotangent

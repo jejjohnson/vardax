@@ -273,6 +273,8 @@ it is given, at the cost of one linearisation of the rollout.
 
 With `n_krylov=50`, a mat-vec costs up to 50 tangent-linear plus adjoint passes, which is still much cheaper than materialising $\gmat{\Sigma}_{x \mid y}$.
 
+A capped budget leaves each mat-vec short of $\gmat{\Lambda}_{x \mid y}^{-1} \mathbf{v}$, and the plain CG answer does not say by how much. Pass `solver=gaussx_infer.BayesCGSolver(max_steps=m)` to `LaplaceCovariance` or `GaussNewtonHessian` and the posterior covariance is applied by the same $m$ CG steps (the inverses of $\gmat{\Sigma}_x$ and $\gmat{\Sigma}_\varepsilon$ inside the precision keep the default CG). `vdx.bayes_cg_marginals(posterior, solver, prior_cov=Σ_x)` then solves $\gmat{\Lambda}_{x \mid y} \mathbf{w}_i = \mathbf{e}_i$ by BayesCG for each entry and returns the marginal variance $\mathbf{e}_i^\top \mathbf{w}_m$ together with the variance $\mathbf{e}_i^\top \gmat{\Sigma}_m \mathbf{e}_i$ that BayesCG puts on it. On 20 random linear-Gaussian problems of 40 states (a smooth $\gmat{\Sigma}_x$, 30 random observations), the given prior $\gmat{\Sigma}_0 = \gmat{\Sigma}_x$ covered the exact variances with a two-standard-deviation interval in every entry at 3, 5 and 10 CG steps, while the Krylov prior (`prior="krylov"`, no $\gmat{\Sigma}_0$) covered only 64 % to 87 %, so prefer the given prior until it has been checked on a real problem. For `IncrementalFourDVar`, `model.posterior(batch, increment_solver=solver)` also re-solves the last Gauss–Newton increment by BayesCG and reports its $\gmat{\Sigma}_m$, mapped to the state, as `posterior.increment_cov`; `add_increment_cov=True` adds it to `cov`.
+
 ### 4. Ensemble (`filterax` bridge)
 
 For multimodal posteriors, non-Gaussian likelihoods, or hybrid EnVar (Epic 9), build the posterior from an ensemble of analyses:
@@ -362,7 +364,7 @@ The serialised form is consumed by Tier V population models without re-running v
 
 ## Provenance for auditing the analysis
 
-`Posterior.provenance` is meant to carry at minimum the keys below. Today the adapters record only their name and a few settings (`adapter` and `structure` for `LaplaceCovariance`, plus `n_krylov` for `GaussNewtonHessian`, and `n_members` and `inflation` for `EnsembleCovariance`), so the table is the target contract.
+`Posterior.provenance` is meant to carry at minimum the keys below. Today the adapters record only their name and a few settings (`adapter` and `structure` for `LaplaceCovariance`, plus `n_krylov` for `GaussNewtonHessian`, `solver` when either is given a `BayesCGSolver`, and `n_members` and `inflation` for `EnsembleCovariance`), so the table is the target contract.
 
 | Key | Type | Description |
 |---|---|---|

@@ -118,6 +118,7 @@ from vardax._src.posterior import (
     GaussNewtonHessian,
     LaplaceCovariance,
     Posterior,
+    bayes_cg_marginals,
 )
 from vardax._src.priors import (
     BilinAEPrior1D,
@@ -236,6 +237,7 @@ __all__ = [
     "GaussianMarkLikelihood",
     "LaplaceCovariance",
     "Posterior",
+    "bayes_cg_marginals",
     # Costs
     "ResidualPenalty",
     "background_cost",

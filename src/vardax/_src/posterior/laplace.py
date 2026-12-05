@@ -9,9 +9,11 @@ from __future__ import annotations
 from typing import Any
 
 import equinox as eqx
+import gaussx_infer
 from jaxtyping import Array, Float
 import lineax as lx
 
+from ._bayes_cg import adapter_solvers as _solvers
 from ._precision import gauss_newton_covariance
 from .container import Posterior
 
@@ -52,7 +54,11 @@ class LaplaceCovariance(eqx.Module):
             the model's ``obs_cov_op``. Pass Σ_x and Σ_ε explicitly only to evaluate
             the posterior under other error statistics than the analysis used.
         solver: Linear solver for the lazy inverses; by default CG with
-            ``atol = rtol = 1e-6`` and 200 steps.
+            ``atol = rtol = 1e-6`` and 200 steps. A ``gaussx_infer.BayesCGSolver``
+            applies Λ_x|y⁻¹ by its Krylov-prior form, the CG answer after its
+            ``max_steps``, while Σ_x⁻¹ and Σ_ε⁻¹ keep the default CG;
+            `bayes_cg_marginals` then reports the variance of the truncated
+            solves, and the provenance records the solver.
 
     Examples:
         >>> import jax, jax.numpy as jnp, lineax as lx
@@ -90,7 +96,9 @@ class LaplaceCovariance(eqx.Module):
 
     prior_cov_op: lx.AbstractLinearOperator | None = None
     obs_cov_op: lx.AbstractLinearOperator | None = None
-    solver: lx.AbstractLinearSolver = eqx.field(static=True, default=DEFAULT_SOLVER)
+    solver: lx.AbstractLinearSolver | gaussx_infer.BayesCGSolver = eqx.field(
+        static=True, default=DEFAULT_SOLVER
+    )
 
     def __call__(
         self,
@@ -130,9 +138,12 @@ class LaplaceCovariance(eqx.Module):
             batch,
             self.prior_cov_op,
             self.obs_cov_op,
-            self.solver,
+            *_solvers(self.solver),
         )
         basis, coefficient_cov = coefficients or (None, None)
+        provenance = {"adapter": "LaplaceCovariance", "structure": structure}
+        if isinstance(self.solver, gaussx_infer.BayesCGSolver):
+            provenance["solver"] = "BayesCGSolver"
         return Posterior(
             mean=mean,
             cov=covariance,
@@ -140,5 +151,5 @@ class LaplaceCovariance(eqx.Module):
             basis=basis,
             coefficient_cov=coefficient_cov,
             precision=precision,
-            provenance={"adapter": "LaplaceCovariance", "structure": structure},
+            provenance=provenance,
         )
