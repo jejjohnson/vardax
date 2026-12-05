@@ -92,7 +92,7 @@ The observation-space solve factors a $2000 \times 2000$ matrix here, the state-
 Both forms require solving a linear system, not inverting a matrix
 explicitly. `kernellib` and `gaussx` supply structured operators:
 
-- $\gmat{\Sigma}_x$ as a Matérn covariance: `kernellib.ImplicitKernelOperator(matern, coords)` applies it matrix-free with $O(D_x)$ memory, and `gaussx.Kronecker` exploits separable grids. Both can be passed to a vardax model directly when the state is a single $(D_x,)$ vector; for a $(T + 1, D_x)$ state, wrap the mat-vec as `lx.FunctionLinearOperator(apply, structure, lx.positive_semidefinite_tag)`, as the example below does.
+- $\gmat{\Sigma}_x$ as a Matérn covariance: `kernellib.ImplicitKernelOperator(matern, coords)` applies it matrix-free with $O(D_x)$ memory, and `gaussx_linalg.Kronecker` exploits separable grids. Both can be passed to a vardax model directly when the state is a single $(D_x,)$ vector; for a $(T + 1, D_x)$ state, wrap the mat-vec as `lx.FunctionLinearOperator(apply, structure, lx.positive_semidefinite_tag)`, as the example below does.
 - $\gmat{\Sigma}_\varepsilon$ as `lineax.DiagonalLinearOperator(variances)`, which is diagonal and trivial.
 - $\mat{H} \gmat{\Sigma}_x \mat{H}^\top$ is never materialised; only $\vect{v} \mapsto \mat{H} \gmat{\Sigma}_x \mat{H}^\top \vect{v}$ is needed, which is one mat-vec each with $\mat{H}^\top$, $\gmat{\Sigma}_x$ and $\mat{H}$.
 

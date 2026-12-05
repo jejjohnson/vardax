@@ -99,11 +99,12 @@ dependencies = ["vardax"]
 
 [tool.uv.sources]
 vardax = { git = "https://github.com/jejjohnson/vardax", tag = "v0.5.0" }  # x-release-please-version
-argminax = { git = "https://github.com/jejjohnson/argminax", tag = "v0.0.4" }
-gaussx = { git = "https://github.com/jejjohnson/gaussx", rev = "v0.6.12" }
+argminax = { git = "https://github.com/jejjohnson/argminax", tag = "v0.1.1" }
+gaussx-linalg = { git = "https://github.com/jejjohnson/gaussx", subdirectory = "packages/gaussx-linalg", rev = "gaussx-v0.10.0" }
+gaussx-infer = { git = "https://github.com/jejjohnson/gaussx", subdirectory = "packages/gaussx-infer", rev = "gaussx-v0.10.0" }
 geonnax = { git = "https://github.com/jejjohnson/geonnax", tag = "v0.0.10" }
 functax = { git = "https://github.com/jejjohnson/functax", rev = "v0.0.13" }
-integrix = { git = "https://github.com/jejjohnson/integrix", tag = "v0.0.11" }
+integrix = { git = "https://github.com/jejjohnson/integrix", tag = "v0.0.18" }
 pipekit-ops = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-ops", tag = "pipekit-array-v0.3.0" }
 pipekit-cycle = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-cycle", tag = "pipekit-array-v0.3.0" }
 ```

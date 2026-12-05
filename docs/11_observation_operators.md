@@ -165,7 +165,7 @@ For separable kernels (e.g. independent vertical and horizontal smoothing), use 
 :caption: Applies the averaging kernel [](#eq-averaging-kernel) with a Kronecker kernel J_x̂ = J_lev ⊗ J_col and checks it against the dense product.
 :label: code-obsops-kronecker-kernel
 import einx
-import gaussx as gx
+import gaussx_linalg
 
 # Shapes: N_lev = 2 levels; N_col = 3 columns; D_x = D_y = N_lev N_col = 6 cells
 
@@ -179,7 +179,7 @@ vertical_op = lx.MatrixLinearOperator(vertical_kernel)  # (N_lev, N_lev) op
 horizontal_op = lx.MatrixLinearOperator(horizontal_kernel)  # (N_col, N_col) op
 # today (gaussx)
 # J_x̂ = J_lev ⊗ J_col
-kronecker_kernel = gx.Kronecker(vertical_op, horizontal_op)  # (D_x, D_x) op
+kronecker_kernel = gaussx_linalg.Kronecker(vertical_op, horizontal_op)  # (D_x, D_x) op
 # today (vardax)
 # h(x) = J_x̂ (w ⊙ x + (1 − w) ⊙ μ_ret)
 separable_ak = vdx.AveragingKernel(

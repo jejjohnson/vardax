@@ -45,7 +45,7 @@ class Posterior(eqx.Module):
 The shapes are $\gvect{\mu}_{x \mid y} \in \mathbb{R}^{D_x}$ (the state's own shape, flattened), $\gmat{\Sigma}_{x \mid y} \in \mathbb{R}^{D_x \times D_x}$, $\vect{x}^{(e)} \in \mathbb{R}^{D_x}$ for the $N_\mathcal{E}$ members $e \in \mathcal{E}$, and, for a linear control with $D_z$ coefficients, $\gmat{\Phi} \in \mathbb{R}^{D_x \times D_z}$ and $\gmat{\Sigma}_{z \mid y} \in \mathbb{R}^{D_z \times D_z}$.
 The covariance is an `AbstractLinearOperator` and is never materialised. The mat-vec $\gmat{\Sigma}_{x \mid y} \vect{v}$ and the diagonal $\op{diag}(\gmat{\Sigma}_{x \mid y})$ are computed on demand without building the dense $\gmat{\Sigma}_{x \mid y}$.
 
-`posterior.sample(key, n_samples)` draws $\vect{x}^{(e)} = \gvect{\mu}_{x \mid y} + \gmat{\Sigma}_{x \mid y}^{1/2} \gvect{\xi}^{(e)}$ with $\gvect{\xi}^{(e)} \sim \mathcal{N}(\mathbf{0}, \mat{I})$. The draws come from `gaussx.sample_mvn`, which picks the square root by the structure of $\gmat{\Sigma}_{x \mid y}$ (an FFT circulant embedding for `Toeplitz`, a block-banded Cholesky for `BlockTriDiag`, closed forms for other structured operators) and falls back to the symmetric square root, so a singular $\gmat{\Sigma}_{x \mid y}$ still has finite gradients. When the posterior came from a linear control (a `LinearParameterization`, `ReducedBasisFourDVar(basis=...)` or `IncrementalFourDVar`'s whitened control), it draws in coefficient space instead, $\vect{x}^{(e)} = \gvect{\mu}_{x \mid y} + \gmat{\Phi} \gmat{\Sigma}_{z \mid y}^{1/2} \gvect{\xi}^{(e)}$, which only factors the small $\gmat{\Sigma}_{z \mid y}$. A posterior that already holds `samples` returns a random subset of them.
+`posterior.sample(key, n_samples)` draws $\vect{x}^{(e)} = \gvect{\mu}_{x \mid y} + \gmat{\Sigma}_{x \mid y}^{1/2} \gvect{\xi}^{(e)}$ with $\gvect{\xi}^{(e)} \sim \mathcal{N}(\mathbf{0}, \mat{I})$. The draws come from `gaussx_infer.sample_mvn`, which picks the square root by the structure of $\gmat{\Sigma}_{x \mid y}$ (an FFT circulant embedding for `Toeplitz`, a block-banded Cholesky for `BlockTriDiag`, closed forms for other structured operators) and falls back to the symmetric square root, so a singular $\gmat{\Sigma}_{x \mid y}$ still has finite gradients. When the posterior came from a linear control (a `LinearParameterization`, `ReducedBasisFourDVar(basis=...)` or `IncrementalFourDVar`'s whitened control), it draws in coefficient space instead, $\vect{x}^{(e)} = \gvect{\mu}_{x \mid y} + \gmat{\Phi} \gmat{\Sigma}_{z \mid y}^{1/2} \gvect{\xi}^{(e)}$, which only factors the small $\gmat{\Sigma}_{z \mid y}$. A posterior that already holds `samples` returns a random subset of them.
 
 `OptimalInterpolation` and `IncrementalFourDVar` produce posteriors as
 part of the analysis call (closed-form / GN-Hessian reuse). The other
@@ -71,7 +71,8 @@ The examples on this page share one toy problem. The state $\vect{x}_t \in \math
 :caption: Builds the toy ring problem and reads the diagonal of the OI posterior covariance [](#eq-blue-cov).
 :label: code-postcov-oi
 import einx
-import gaussx as gx
+import gaussx_infer
+import gaussx_linalg
 import jax
 import jax.numpy as jnp
 import vardax as vdx
@@ -161,7 +162,7 @@ oi = vdx.OptimalInterpolation(
 oi_posterior = oi.posterior(snapshot)  # cov (D_x, D_x) PSD op
 # today (gaussx)
 # diag(Σ_x|y) = 1 / (1 + σ⁻²) where observed, 1 elsewhere
-oi_variance = gx.diag(oi_posterior.cov)  # (D_x, D_x) op → (D_x,)
+oi_variance = gaussx_linalg.diag(oi_posterior.cov)  # (D_x, D_x) op → (D_x,)
 print(" ".join(f"{variance:.2f}" for variance in oi_variance))
 ```
 
@@ -189,7 +190,7 @@ where $\gmat{\Lambda}_{x \mid y} \in \mathbb{R}^{D_x \times D_x}$ is that Hessia
 
 For `WeakFourDVar`, the control is $\vect{w} = (\vect{x}_0, \gvect{\eta}_1, \ldots, \gvect{\eta}_T) \in \mathbb{R}^{(T + 1) D_x}$ of the weak-constraint cost [](#eq-weak4dvar-cost), and the precision $\gmat{\Lambda}_{w \mid y}$ gains $\gmat{\Sigma}_{\eta,t}^{-1}$ on each $\gvect{\eta}_t$. The adapter returns the $\vect{x}_0$ block of $\gmat{\Lambda}_{w \mid y}^{-1}$, which is the Kalman-smoother covariance of $\vect{x}_0$ in the linear-Gaussian case. Pass `analysis=(x0, eta)`.
 
-`gaussx.diag` reads the posterior variances off the lazy operator. The block continues the one above.
+`gaussx_linalg.diag` reads the posterior variances off the lazy operator. The block continues the one above.
 
 ```{code-block} python
 :caption: Runs the strong 4DVar of the toy window and reads the variances of its Laplace posterior [](#eq-gn-cov).
@@ -213,7 +214,7 @@ laplace = vdx.LaplaceCovariance(prior_cov_op=prior_cov, obs_cov_op=obs_cov)
 laplace_posterior = laplace(initial_analysis, strong, window)  # cov (D_x, D_x) op
 # today (gaussx)
 # diag(Σ_x|y)
-posterior_variance = gx.diag(laplace_posterior.cov)  # (D_x, D_x) op → (D_x,)
+posterior_variance = gaussx_linalg.diag(laplace_posterior.cov)  # (D_x, D_x) op → (D_x,)
 print(" ".join(f"{variance:.2f}" for variance in posterior_variance))
 ```
 
@@ -260,7 +261,7 @@ gauss_newton_posterior = gauss_newton(  # cov (D_x, D_x) op
 )
 # today (gaussx)
 # diag(Σ_x|y)
-gauss_newton_variance = gx.diag(gauss_newton_posterior.cov)  # (D_x, D_x) op → (D_x,)
+gauss_newton_variance = gaussx_linalg.diag(gauss_newton_posterior.cov)  # (D_x, D_x) op → (D_x,)
 print(bool(jnp.allclose(gauss_newton_variance, posterior_variance, atol=1e-4)))
 ```
 

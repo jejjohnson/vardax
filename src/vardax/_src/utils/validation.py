@@ -11,7 +11,7 @@ from typing import Any
 
 from diagnostix.skill import calibration_ranks
 import einx
-import gaussx
+import gaussx_linalg
 import jax
 import jax.numpy as jnp
 from jaxtyping import Array, Float, Int, PRNGKeyArray
@@ -32,7 +32,7 @@ def assert_posterior_agreement(
         zᵢ = |μ_fast,i − μ_oracle,i| / σᵢ ≤ ``tolerance_sigma``,   σᵢ² = [Σ_x|y]ᵢᵢ
 
     with Σ_x|y the oracle's posterior covariance. The test is marginal only. The
-    diagonal comes from ``gaussx.diag``, in closed form for a structured operator and
+    diagonal comes from ``gaussx_linalg.diag``, in closed form for a structured operator and
     by materialising a generic one, which is cheap for moderate state size; for very
     large state sizes use Hutchinson estimation upstream and supply the diagonal
     directly via ``Posterior.cov`` materialised as a diagonal operator.
@@ -315,13 +315,13 @@ def simulation_based_calibration(
 def _marginal_std(cov_op: Any, ref: Float[Array, ...]) -> Float[Array, ...]:
     """Extract σᵢ = √[Σ]ᵢᵢ from the operator Σ, shaped like ``ref``.
 
-    Delegates to ``gaussx.diag``, which uses closed forms for structured operators
+    Delegates to ``gaussx_linalg.diag``, which uses closed forms for structured operators
     (diagonal, Kronecker, block-diagonal) and falls back to materialisation only for
     generic operators, which is fine for the moderate-N regime where this gate is
     meaningful.
     """
     # diag(Σ)
-    diagonal = gaussx.diag(cov_op)
+    diagonal = gaussx_linalg.diag(cov_op)
     # σᵢ = √max([Σ]ᵢᵢ, 0): the floor absorbs small negative round-off
     marginal_std = jnp.sqrt(jnp.maximum(diagonal, 0.0))
     return as_shape(marginal_std, ref.shape)

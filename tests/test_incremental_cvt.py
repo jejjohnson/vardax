@@ -17,7 +17,7 @@ import pathlib
 import re
 
 import equinox as eqx
-import gaussx
+import gaussx_linalg
 import jax
 import jax.numpy as jnp
 import lineax as lx
@@ -187,7 +187,7 @@ def test_cvt_never_solves_against_the_prior(x64, monkeypatch):
         return original_solve(operator, vector, *args, **kwargs)
 
     factored_prior = []
-    original_cholesky = gaussx.cholesky
+    original_cholesky = gaussx_linalg.cholesky
 
     def recording_cholesky(operator, *args, **kwargs):
         factored_prior.append(marker in getattr(operator, "tags", frozenset()))

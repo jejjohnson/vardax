@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import einx
 import equinox as eqx
-import gaussx
+import gaussx_linalg
 import jax
 import jax.numpy as jnp
 import lineax as lx
@@ -54,7 +54,7 @@ def test_full_basis_is_the_ar1_covariance_and_precision(x64):
     covariance = _temporal_covariance(_ar1())
     np.testing.assert_allclose(covariance, _target(T, rho, SIGMA2), atol=1e-12)
     # its inverse is gaussx's tridiagonal AR(1) precision, marginal precision 1/σ²
-    precision = gaussx.ar1_precision(T, rho, 1.0 / SIGMA2).as_matrix()
+    precision = gaussx_linalg.ar1_precision(T, rho, 1.0 / SIGMA2).as_matrix()
     np.testing.assert_allclose(
         jnp.linalg.inv(covariance), precision, rtol=1e-8, atol=1e-8
     )

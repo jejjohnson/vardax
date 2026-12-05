@@ -10,7 +10,7 @@ from collections.abc import Callable
 from typing import Any, Literal
 
 from argminax.curvature import Laplace
-import gaussx
+import gaussx_linalg
 import jax
 import jax.core
 import jax.numpy as jnp
@@ -281,14 +281,14 @@ def _diagonal_precision(
     shape = prior_precision.in_structure().shape
     # jnp.reshape, not einx, here and below: einx cannot size a zero-length state
     # diag(Λ̃_ε)
-    data_diagonal = jnp.reshape(gaussx.diag(obs_precision), shape)
+    data_diagonal = jnp.reshape(gaussx_linalg.diag(obs_precision), shape)
     if mask is not None:
         # m²
         mask_squared = jnp.reshape(mask, shape) ** 2
         # m² ⊙ diag(Λ̃_ε)
         data_diagonal = mask_squared * data_diagonal
     # diag(Λ_x)
-    prior_diagonal = jnp.reshape(gaussx.diag(prior_precision), shape)
+    prior_diagonal = jnp.reshape(gaussx_linalg.diag(prior_precision), shape)
     # diag(Λ_x|y) = m² ⊙ diag(Λ̃_ε) + diag(Λ_x)
     return lx.DiagonalLinearOperator(data_diagonal + prior_diagonal)
 
@@ -303,7 +303,7 @@ def _masked_tangent(
     """
     if mask is None:
         return obs_jacobian
-    # M = diag(m): diagonal, so a diagonal precision stays visible to gaussx.diag; in
+    # M = diag(m): diagonal, so a diagonal precision stays visible to gaussx_linalg.diag; in
     # the Jacobian's dtype, as lineax composes only matching structures
     mask_operator = lx.DiagonalLinearOperator(
         mask.astype(obs_jacobian.out_structure().dtype)
@@ -512,7 +512,7 @@ def gauss_newton_covariance(
         masked_jacobian = _masked_tangent(obs_jacobian, mask)
         if mask is not None:
             # Λ̃_ε = (M Σ_ε M + (I − M))⁻¹, as the cost: masked entries drop out
-            masked_covariance = gaussx.masked_obs_covariance(obs_cov_op, mask)
+            masked_covariance = gaussx_linalg.masked_obs_covariance(obs_cov_op, mask)
             obs_precision = inverse_operator(masked_covariance, solver)
         if basis_operator is None:
             # Λ_x|y = Jᵀ Λ̃_ε J + Λ_x
@@ -580,7 +580,7 @@ def gauss_newton_covariance(
         coefficients = (basis_operator, coefficient_cov)
         return analysis, covariance, "strong_4dvar", coefficients, None
     # Λ_x|y = Jᵀ Λ̃_ε J + Λ_x
-    precision = gaussx.gauss_newton_operator(
+    precision = gaussx_linalg.gauss_newton_operator(
         observed_window,
         analysis,
         noise_precision=apply_obs_precision,
@@ -601,7 +601,7 @@ def _laplace_covariance(
 
     The Laplace posterior N(x⋆, Λ_x|y⁻¹) at the analysis is argminax's, so its
     covariance is computed the same way as every other library's. With the
-    adapter's lineax solver it is ``gaussx.inv``, which keeps the structure of the
+    adapter's lineax solver it is ``gaussx_linalg.inv``, which keeps the structure of the
     precision.
 
     Args:
@@ -616,7 +616,7 @@ def _laplace_covariance(
         # the diagonal fast path returns a bare DiagonalLinearOperator, positive by
         # construction (masked noise precision plus prior precision) but untagged
         precision = lx.TaggedLinearOperator(precision, lx.positive_semidefinite_tag)
-    laplace = Laplace(mode, precision, gaussx.LineaxSolver(solver))
+    laplace = Laplace(mode, precision, gaussx_linalg.LineaxSolver(solver))
     return laplace.covariance()
 
 
@@ -651,7 +651,7 @@ def _single_time_coefficient_cov(
         coefficient_precision, lx.positive_semidefinite_tag
     )
     # Σ_z|y = Λ_z|y⁻¹
-    return gaussx.inv(tagged_precision, solver=solver)
+    return gaussx_linalg.inv(tagged_precision, solver=solver)
 
 
 def _masked_obs_precision(
@@ -675,7 +675,9 @@ def _masked_obs_precision(
     ) -> Float[Array, "T_plus_1 N"]:
         def solve(step_vector: Array, step_mask: Array) -> Array:
             # Σ̃_ε,t = Mₜ Σ_ε Mₜ + (I − Mₜ), as every model's cost
-            masked_covariance = gaussx.masked_obs_covariance(obs_cov_op, step_mask)
+            masked_covariance = gaussx_linalg.masked_obs_covariance(
+                obs_cov_op, step_mask
+            )
             # Λ̃_ε,t vₜ
             return inverse_operator(masked_covariance, solver).mv(step_vector)
 
@@ -694,7 +696,7 @@ def _strong_covariance(
 ) -> lx.AbstractLinearOperator:
     """(Jᵀ Λ̃_ε J + Λ_x)⁻¹ at x₀⋆, lazily."""
     # Jᵀ Λ̃_ε J + Λ_x
-    precision = gaussx.gauss_newton_operator(
+    precision = gaussx_linalg.gauss_newton_operator(
         observed,
         initial_state,
         noise_precision=apply_obs_precision,
@@ -702,7 +704,7 @@ def _strong_covariance(
         jac=jac,
     )
     # Σ_x|y = Λ_x|y⁻¹
-    return gaussx.inv(precision, solver=solver)
+    return gaussx_linalg.inv(precision, solver=solver)
 
 
 def _weak_covariance(
@@ -774,7 +776,7 @@ def _weak_covariance(
 
     control = (initial_state, model_error)
     # Λ_w|y = J_wᵀ Λ̃_ε J_w + blockdiag(Λ_x, Λ_η, …, Λ_η)
-    precision = gaussx.gauss_newton_operator(
+    precision = gaussx_linalg.gauss_newton_operator(
         observed,
         control,
         noise_precision=apply_obs_precision,

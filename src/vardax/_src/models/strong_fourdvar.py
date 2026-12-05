@@ -10,7 +10,7 @@ from collections.abc import Callable
 from typing import Any
 
 import equinox as eqx
-import gaussx
+import gaussx_linalg
 import jax
 import jax.numpy as jnp
 from jaxtyping import Array, Float
@@ -283,7 +283,7 @@ class StrongFourDVar(eqx.Module):
                     residual = step_mask * (observation - predicted_obs)
                     # Σ̃_ε,t = Mₜ Σ_ε Mₜ + (I − Mₜ), so masked entries drop out
                     # of the likelihood
-                    masked_covariance = gaussx.masked_obs_covariance(
+                    masked_covariance = gaussx_linalg.masked_obs_covariance(
                         obs_covariance, step_mask
                     )
                     # 𝒥_o,t = ½ rₜᵀ Σ̃_ε,t⁻¹ rₜ

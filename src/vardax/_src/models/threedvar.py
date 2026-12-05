@@ -10,7 +10,7 @@ from collections.abc import Callable
 from typing import Any
 
 import equinox as eqx
-import gaussx
+import gaussx_linalg
 import jax
 import jax.numpy as jnp
 from jaxtyping import Array, Float
@@ -72,7 +72,7 @@ class ThreeDVar(eqx.Module):
 
     A least-squares ``minimiser``, such as ``argminax.solve.GaussNewtonCG``, takes the
     cost as whitened residuals instead, over the whitened control z with
-    x = μ_x + L_x z, L_x L_xᵀ = Σ_x (``gaussx.sqrt``):
+    x = μ_x + L_x z, L_x L_xᵀ = Σ_x (``gaussx_linalg.sqrt``):
 
         𝒥(z) = ½ ‖z‖² + ½ ‖L̃_ε⁻¹ r(μ_x + L_x z)‖²,   L̃_ε L̃_εᵀ = Σ̃_ε
 
@@ -317,7 +317,9 @@ class ThreeDVar(eqx.Module):
     ) -> Any:
         """Minimise the 3D-Var cost of one sample around the prior mean μ_x."""
         # Σ̃_ε = M Σ_ε M + (I − M), so masked entries drop out of the likelihood
-        masked_covariance = gaussx.masked_obs_covariance(obs_covariance, sample_mask)
+        masked_covariance = gaussx_linalg.masked_obs_covariance(
+            obs_covariance, sample_mask
+        )
 
         def obs_residual(state: Float[Array, "*state"]) -> Float[Array, "*obs"]:
             # h(x)
@@ -338,7 +340,7 @@ class ThreeDVar(eqx.Module):
                 state: Float[Array, "*state"],
             ) -> Float[Array, "*obs"]:
                 # L̃_ε⁻¹ r
-                return gaussx.solve(factor, obs_residual(state))
+                return gaussx_linalg.solve(factor, obs_residual(state))
 
             return self._solve_least_squares(
                 prior_mean, whitened_obs_residual, with_result=with_result
@@ -487,7 +489,7 @@ class ThreeDVar(eqx.Module):
             ``with_result``.
         """
         # L_x L_xᵀ = Σ_x, structured where Σ_x is
-        prior_sqrt = gaussx.sqrt(self.prior_cov_op)
+        prior_sqrt = gaussx_linalg.sqrt(self.prior_cov_op)
 
         def to_state(control: Array) -> Float[Array, "*state"]:
             # L_x z, laid out on the state (a dense root acts on the flat state)

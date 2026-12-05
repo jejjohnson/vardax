@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import gaussx
+import gaussx_linalg
 import jax
 import jax.numpy as jnp
 import lineax as lx
@@ -190,7 +190,7 @@ def _precisions():
             lx.DiagonalLinearOperator(jnp.array([1.0, 2.0, 4.0])), id="diagonal"
         ),
         pytest.param(
-            gaussx.Kronecker(
+            gaussx_linalg.Kronecker(
                 lx.MatrixLinearOperator(jnp.array([[2.0, 0.5], [0.5, 1.0]]), psd),
                 lx.MatrixLinearOperator(dense, psd),
             ),
@@ -204,13 +204,13 @@ def test_marginal_variances_from_the_stored_precision(precision):
     """diag(P) = diag(A⁻¹), and to_dict's keys do not depend on the precision (#195)."""
     size = precision.in_size()
     posterior = Posterior(
-        mean=jnp.zeros(size), cov=gaussx.inv(precision), precision=precision
+        mean=jnp.zeros(size), cov=gaussx_linalg.inv(precision), precision=precision
     )
     mark = GaussianMarkLikelihood(posterior=posterior)
     expected = jnp.diag(jnp.linalg.inv(precision.as_matrix()))
     assert jnp.allclose(mark._cov_diag(), expected, rtol=1e-5)
     without = GaussianMarkLikelihood(
-        posterior=Posterior(mean=jnp.zeros(size), cov=gaussx.inv(precision))
+        posterior=Posterior(mean=jnp.zeros(size), cov=gaussx_linalg.inv(precision))
     )
     assert mark.to_dict().keys() == without.to_dict().keys()
     assert jnp.allclose(

@@ -10,7 +10,7 @@ from collections.abc import Callable
 
 import einx
 import equinox as eqx
-import gaussx
+import gaussx_infer
 import jax
 import jax.numpy as jnp
 from jaxtyping import Array, Bool, Float, Int
@@ -141,7 +141,7 @@ def optimal_estimation(
 
     Algorithm:
         1. Whiten both terms of 𝒥 with Cholesky factors, Σ_ε = L_ε L_εᵀ and
-           Σ_x = L_x L_xᵀ, by ``gaussx.cholesky``, which keeps diagonal, Kronecker
+           Σ_x = L_x L_xᵀ, by ``gaussx_linalg.cholesky``, which keeps diagonal, Kronecker
            and block-diagonal structure.
         2. Minimise ‖[L_ε⁻¹ (y − h(x)); L_x⁻¹ (x − μ_x)]‖² from μ_x by
            Levenberg–Marquardt with ``ImplicitAdjoint``, so x̂ is differentiable in
@@ -248,7 +248,7 @@ def optimal_estimation(
     identity = jnp.eye(state_size, dtype=retrieval.dtype)
     prior_root_inverse = jax.vmap(whiten_prior, in_axes=1, out_axes=1)(identity)
     # Σ_x|y, J_x̂, d_s, 𝕀[x; y] and Σ_x̂,ε at x̂, by gaussx's square-root formulation
-    diagnostics = gaussx.information_diagnostics(obs_jacobian, S_e, S_a)
+    diagnostics = gaussx_infer.information_diagnostics(obs_jacobian, S_e, S_a)
     posterior_covariance = diagnostics.posterior_cov
 
     data_residual, prior_residual = residual(retrieval, y)

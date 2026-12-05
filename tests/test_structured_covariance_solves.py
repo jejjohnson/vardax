@@ -1,6 +1,6 @@
 """The weighted norms solve structured covariances by structure (#192).
 
-Each model evaluates ½ rᵀ C⁻¹ r through ``gaussx.solve``, so a diagonal, Kronecker
+Each model evaluates ½ rᵀ C⁻¹ r through ``gaussx_linalg.solve``, so a diagonal, Kronecker
 or block-diagonal C skips the iterative ``cov_solver`` and gives the same analysis
 as its dense form.
 """
@@ -8,7 +8,7 @@ as its dense form.
 from __future__ import annotations
 
 import equinox as eqx
-import gaussx
+import gaussx_linalg
 import jax
 import jax.numpy as jnp
 import lineax as lx
@@ -50,10 +50,10 @@ def _structured_covs():
     variances = jnp.array([1.0, 2.0, 0.5, 1.5, 3.0, 0.25])
     return {
         "diagonal": lx.DiagonalLinearOperator(variances),
-        "kronecker": gaussx.Kronecker(
+        "kronecker": gaussx_linalg.Kronecker(
             lx.MatrixLinearOperator(left, PSD), lx.MatrixLinearOperator(right, PSD)
         ),
-        "block_diag": gaussx.BlockDiag(
+        "block_diag": gaussx_linalg.BlockDiag(
             lx.MatrixLinearOperator(jnp.kron(left, left), PSD),
             lx.MatrixLinearOperator(left, PSD),
         ),
@@ -149,10 +149,10 @@ def test_a_two_dimensional_diagonal_keeps_its_shape(x64):
 
 def _untagged_composite(name):
     left, right = _factors()
-    kronecker = gaussx.Kronecker(
+    kronecker = gaussx_linalg.Kronecker(
         lx.MatrixLinearOperator(left), lx.MatrixLinearOperator(right)
     )
-    blocks = gaussx.BlockDiag(
+    blocks = gaussx_linalg.BlockDiag(
         lx.MatrixLinearOperator(jnp.kron(left, left)),
         lx.MatrixLinearOperator(left),
     )
