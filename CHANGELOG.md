@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.2](https://github.com/jejjohnson/vardax/compare/v0.5.1...v0.5.2) (2026-12-05)
+
+
+### Features
+
+* **posterior:** solver uncertainty from BayesCG for the Laplace and Gauss–Newton posteriors and the 4D-Var increment ([#339](https://github.com/jejjohnson/vardax/issues/339)) ([99b39d7](https://github.com/jejjohnson/vardax/commit/99b39d7535ab3cca7f3edc5d1555e82c614f8bec)), closes [#334](https://github.com/jejjohnson/vardax/issues/334)
+
 ## [0.5.1](https://github.com/jejjohnson/vardax/compare/v0.5.0...v0.5.1) (2026-12-05)
 
 
