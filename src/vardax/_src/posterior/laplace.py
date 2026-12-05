@@ -13,7 +13,7 @@ import gaussx_infer
 from jaxtyping import Array, Float
 import lineax as lx
 
-from ._bayes_cg import lineax_solver
+from ._bayes_cg import adapter_solvers as _solvers
 from ._precision import gauss_newton_covariance
 from .container import Posterior
 
@@ -55,9 +55,10 @@ class LaplaceCovariance(eqx.Module):
             the posterior under other error statistics than the analysis used.
         solver: Linear solver for the lazy inverses; by default CG with
             ``atol = rtol = 1e-6`` and 200 steps. A ``gaussx_infer.BayesCGSolver``
-            applies them by its Krylov-prior form, the CG answer after the same
-            steps, and `bayes_cg_marginals` then reports the variance of the
-            truncated solves; the provenance records it.
+            applies Λ_x|y⁻¹ by its Krylov-prior form, the CG answer after its
+            ``max_steps``, while Σ_x⁻¹ and Σ_ε⁻¹ keep the default CG;
+            `bayes_cg_marginals` then reports the variance of the truncated
+            solves, and the provenance records the solver.
 
     Examples:
         >>> import jax, jax.numpy as jnp, lineax as lx
@@ -137,7 +138,7 @@ class LaplaceCovariance(eqx.Module):
             batch,
             self.prior_cov_op,
             self.obs_cov_op,
-            lineax_solver(self.solver),
+            *_solvers(self.solver),
         )
         basis, coefficient_cov = coefficients or (None, None)
         provenance = {"adapter": "LaplaceCovariance", "structure": structure}

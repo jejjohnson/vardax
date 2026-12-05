@@ -13,7 +13,7 @@ import gaussx_infer
 from jaxtyping import Array, Float
 import lineax as lx
 
-from ._bayes_cg import lineax_solver
+from ._bayes_cg import adapter_solvers
 from ._precision import gauss_newton_covariance
 from .container import Posterior
 
@@ -44,10 +44,12 @@ class GaussNewtonHessian(eqx.Module):
         n_krylov: Maximum CG iterations per covariance mat-vec.
         tol: CG absolute and relative tolerance.
         solver: Optional ``gaussx_infer.BayesCGSolver`` in place of the CG of
-            ``n_krylov`` and ``tol``: its ``max_steps`` is the Krylov budget, the
-            lazy inverses take its Krylov-prior form (the CG answer after those
-            steps), and `bayes_cg_marginals` reports the variance of the truncated
-            solves. ``None``, the default, keeps the CG of ``n_krylov`` and ``tol``.
+            ``n_krylov`` and ``tol``: its ``max_steps`` is the Krylov budget of
+            Λ_x|y⁻¹, applied by its Krylov-prior form (the CG answer after those
+            steps), while Σ_x⁻¹ and Σ_ε⁻¹ take the default CG of
+            ``LaplaceCovariance``; `bayes_cg_marginals` reports the variance of
+            the truncated solves. ``None``, the default, keeps the CG of
+            ``n_krylov`` and ``tol`` for every inverse.
 
     Examples:
         Linear dynamics xₜ₊₁ = a xₜ, a fully observed two-state window and
@@ -127,9 +129,9 @@ class GaussNewtonHessian(eqx.Module):
                 operator.
         """
         if self.solver is None:
-            solver = lx.CG(atol=self.tol, rtol=self.tol, max_steps=self.n_krylov)
+            solvers = (lx.CG(atol=self.tol, rtol=self.tol, max_steps=self.n_krylov),)
         else:
-            solver = lineax_solver(self.solver)
+            solvers = adapter_solvers(self.solver)
         # Σ_x|y = Λ_x|y⁻¹, or Φ Σ_z|y Φᵀ for a linear control
         mean, covariance, structure, coefficients, precision = gauss_newton_covariance(
             analysis,
@@ -137,7 +139,7 @@ class GaussNewtonHessian(eqx.Module):
             batch,
             self.prior_cov_op,
             self.obs_cov_op,
-            solver,
+            *solvers,
         )
         basis, coefficient_cov = coefficients or (None, None)
         return Posterior(

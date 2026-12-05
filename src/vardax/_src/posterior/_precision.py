@@ -374,6 +374,7 @@ def gauss_newton_covariance(
     prior_cov_op: lx.AbstractLinearOperator | None,
     obs_cov_op: lx.AbstractLinearOperator | None,
     solver: lx.AbstractLinearSolver,
+    posterior_solver: lx.AbstractLinearSolver | None = None,
 ) -> tuple[
     Float[Array, ...],
     lx.AbstractLinearOperator,
@@ -408,7 +409,7 @@ def gauss_newton_covariance(
            and form v ↦ Jᵀ Λ̃_ε J v + Λ_x v, with Λ̃_ε,t applied at each time.
         3. Weak 4D-Var: the same over w = (x₀, η₁, …, η_T), with Λ_η on each ηₜ; the
            covariance of x₀ solves Λ_w|y u = (v, 0) and keeps u's x₀ part.
-        4. Invert lazily with ``solver``.
+        4. Invert lazily with ``posterior_solver``.
 
         A linear control x = x⋆ + Φ z (``LinearParameterization`` or a ``basis=``)
         replaces Λ_x by Σ_z⁻¹ and J by J Φ in steps 1–2, and returns
@@ -424,7 +425,10 @@ def gauss_newton_covariance(
             ``prior_cov_op``.
         obs_cov_op: Observation-error covariance Σ_ε at one time, or ``None`` for the
             model's ``obs_cov_op``.
-        solver: Linear solver for the lazy inverses.
+        solver: Linear solver for the lazy inverses of Σ_x, Σ_ε and Σ_η inside
+            the precision.
+        posterior_solver: Linear solver for the lazy inverse of the precision
+            itself, Σ_x|y = Λ_x|y⁻¹; ``None`` for ``solver``.
 
     Returns:
         ``(mean, covariance, structure, coefficients, precision)``, where
@@ -470,6 +474,7 @@ def gauss_newton_covariance(
         ...
         MissingInputError: No prior_cov_op given to the adapter and ...
     """
+    posterior_solver = solver if posterior_solver is None else posterior_solver
     underlying = getattr(model, "model", model)
     if getattr(underlying, "obs_op", None) is None:
         raise AttributeError(
@@ -520,11 +525,17 @@ def gauss_newton_covariance(
                 obs_jacobian, masked_jacobian, mask, obs_precision, prior_precision
             )
             # Σ_x|y = Λ_x|y⁻¹, the covariance of the Laplace posterior
-            covariance = _laplace_covariance(analysis, state_precision, solver)
+            covariance = _laplace_covariance(
+                analysis, state_precision, posterior_solver
+            )
             return analysis, covariance, "single_time", None, state_precision
         # Σ_z|y = (Φᵀ Jᵀ Λ̃_ε J Φ + Σ_z⁻¹)⁻¹
         coefficient_cov = _single_time_coefficient_cov(
-            masked_jacobian, basis_operator, obs_precision, coefficient_prior, solver
+            masked_jacobian,
+            basis_operator,
+            obs_precision,
+            coefficient_prior,
+            posterior_solver,
         )
         # Σ_x|y = Φ Σ_z|y Φᵀ
         covariance = _state_covariance(basis_operator, coefficient_cov)
@@ -550,6 +561,7 @@ def gauss_newton_covariance(
             prior_precision,
             apply_obs_precision,
             solver,
+            posterior_solver,
         )
         return mean, covariance, structure, coefficients, None
 
@@ -572,7 +584,7 @@ def gauss_newton_covariance(
             observed_coefficients,
             coefficient_prior,
             apply_obs_precision,
-            solver,
+            posterior_solver,
             _jac_mode(underlying),
         )
         # Σ_x|y = Φ Σ_z|y Φᵀ
@@ -588,7 +600,7 @@ def gauss_newton_covariance(
         jac=_jac_mode(underlying),
     )
     # Σ_x|y = Λ_x|y⁻¹, the covariance of the Laplace posterior
-    covariance = _laplace_covariance(analysis, precision, solver)
+    covariance = _laplace_covariance(analysis, precision, posterior_solver)
     return analysis, covariance, "strong_4dvar", None, precision
 
 
@@ -714,6 +726,7 @@ def _weak_covariance(
     prior_precision: lx.AbstractLinearOperator,
     apply_obs_precision: Callable[[Array], Array],
     solver: lx.AbstractLinearSolver,
+    posterior_solver: lx.AbstractLinearSolver,
 ) -> tuple[Float[Array, " N"], lx.AbstractLinearOperator, str, None]:
     """x₀ block of the inverse weak-constraint Gauss–Newton precision Λ_w|y.
 
@@ -723,7 +736,8 @@ def _weak_covariance(
         mask: The window's mask mₜ.
         prior_precision: Λ_x.
         apply_obs_precision: vₜ ↦ Λ̃_ε,t vₜ over the window.
-        solver: Linear solver for the lazy inverses.
+        solver: Linear solver for the lazy inverse of Σ_η.
+        posterior_solver: Linear solver for the solves against Λ_w|y.
 
     Returns:
         ``(x₀⋆, Σ_x|y, "weak_4dvar", None)``.
@@ -758,7 +772,11 @@ def _weak_covariance(
             return observed((state, model_error))
 
         covariance = _strong_covariance(
-            initial_state, observed_state, prior_precision, apply_obs_precision, solver
+            initial_state,
+            observed_state,
+            prior_precision,
+            apply_obs_precision,
+            posterior_solver,
         )
         return initial_state, covariance, "weak_4dvar", None
 
@@ -786,7 +804,7 @@ def _weak_covariance(
     def covariance_mv(direction: Float[Array, " N"]) -> Float[Array, " N"]:
         right_hand_side = (direction, jnp.zeros_like(model_error))
         # solve Λ_w|y u = (v, 0)
-        solution = lx.linear_solve(precision, right_hand_side, solver=solver)
+        solution = lx.linear_solve(precision, right_hand_side, solver=posterior_solver)
         # Σ_x|y v = u_x₀
         return solution.value[0]
 

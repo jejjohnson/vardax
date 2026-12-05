@@ -20,24 +20,30 @@ from vardax._src.utils.shapes import flatten
 
 from .container import Posterior
 
+#: The CG of the inverses inside the precision when the adapter's solver is
+#: BayesCG: the default of ``LaplaceCovariance``.
+INNER_SOLVER = lx.CG(atol=1e-6, rtol=1e-6, max_steps=200)
 
-def lineax_solver(
+
+def adapter_solvers(
     solver: lx.AbstractLinearSolver | gaussx_infer.BayesCGSolver,
-) -> lx.AbstractLinearSolver:
-    """The lineax solver that applies the adapters' lazy inverses.
+) -> tuple[lx.AbstractLinearSolver, ...]:
+    """The adapters' solvers: one for every inverse, or two with BayesCG.
 
-    A ``BayesCGSolver`` applies them by its Krylov-prior form, whose answer is
-    the CG iterate after the same steps; Σ_m is read by `bayes_cg_marginals`. Any
-    other solver is returned as it is, so those adapters behave as before.
+    A lineax solver applies every lazy inverse, Σ_x⁻¹ and Σ_ε⁻¹ inside the
+    precision and Λ_x|y⁻¹ itself, as before. A ``BayesCGSolver`` applies only
+    Λ_x|y⁻¹, by its Krylov-prior form (the CG answer after its ``max_steps``);
+    Σ_x⁻¹ and Σ_ε⁻¹ keep the default CG, so its budget truncates only the solve
+    whose error `bayes_cg_marginals` reports.
 
     Args:
         solver: A lineax solver or a ``gaussx_infer.BayesCGSolver``.
 
     Returns:
-        A lineax solver.
+        ``(solver,)``, or ``(inner_solver, posterior_solver)`` for BayesCG.
     """
     if not isinstance(solver, gaussx_infer.BayesCGSolver):
-        return solver
+        return (solver,)
     krylov = gaussx_infer.BayesCGSolver(
         max_steps=solver.max_steps,
         prior="krylov",
@@ -45,7 +51,7 @@ def lineax_solver(
         rtol=solver.rtol,
         atol=solver.atol,
     )
-    return krylov.as_lineax()
+    return INNER_SOLVER, krylov.as_lineax()
 
 
 def bayes_cg_marginals(
