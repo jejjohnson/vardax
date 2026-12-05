@@ -9,9 +9,11 @@ from __future__ import annotations
 from typing import Any
 
 import equinox as eqx
+import gaussx_infer
 from jaxtyping import Array, Float
 import lineax as lx
 
+from ._bayes_cg import lineax_solver
 from ._precision import gauss_newton_covariance
 from .container import Posterior
 
@@ -41,6 +43,11 @@ class GaussNewtonHessian(eqx.Module):
             the model's ``obs_cov_op``.
         n_krylov: Maximum CG iterations per covariance mat-vec.
         tol: CG absolute and relative tolerance.
+        solver: Optional ``gaussx_infer.BayesCGSolver`` in place of the CG of
+            ``n_krylov`` and ``tol``: its ``max_steps`` is the Krylov budget, the
+            lazy inverses take its Krylov-prior form (the CG answer after those
+            steps), and `bayes_cg_marginals` reports the variance of the truncated
+            solves. ``None``, the default, keeps the CG of ``n_krylov`` and ``tol``.
 
     Examples:
         Linear dynamics xₜ₊₁ = a xₜ, a fully observed two-state window and
@@ -90,6 +97,7 @@ class GaussNewtonHessian(eqx.Module):
     obs_cov_op: lx.AbstractLinearOperator | None = None
     n_krylov: int = eqx.field(static=True, default=50)
     tol: float = eqx.field(static=True, default=1e-6)
+    solver: gaussx_infer.BayesCGSolver | None = eqx.field(static=True, default=None)
 
     def __call__(
         self,
@@ -118,7 +126,10 @@ class GaussNewtonHessian(eqx.Module):
             MissingInputError: If neither the adapter nor the model has a covariance
                 operator.
         """
-        solver = lx.CG(atol=self.tol, rtol=self.tol, max_steps=self.n_krylov)
+        if self.solver is None:
+            solver = lx.CG(atol=self.tol, rtol=self.tol, max_steps=self.n_krylov)
+        else:
+            solver = lineax_solver(self.solver)
         # Σ_x|y = Λ_x|y⁻¹, or Φ Σ_z|y Φᵀ for a linear control
         mean, covariance, structure, coefficients, precision = gauss_newton_covariance(
             analysis,
@@ -136,9 +147,20 @@ class GaussNewtonHessian(eqx.Module):
             basis=basis,
             coefficient_cov=coefficient_cov,
             precision=precision,
-            provenance={
+            provenance=self._provenance(structure),
+        )
+
+    def _provenance(self, structure: str) -> dict[str, Any]:
+        """The adapter, its Krylov budget and the precision's structure."""
+        if self.solver is None:
+            return {
                 "adapter": "GaussNewtonHessian",
                 "n_krylov": self.n_krylov,
                 "structure": structure,
-            },
-        )
+            }
+        return {
+            "adapter": "GaussNewtonHessian",
+            "n_krylov": self.solver.max_steps,
+            "structure": structure,
+            "solver": "BayesCGSolver",
+        }
