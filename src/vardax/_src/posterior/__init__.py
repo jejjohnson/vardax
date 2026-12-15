@@ -16,6 +16,7 @@ from .ensemble import EnsembleCovariance
 from .gauss_newton import GaussNewtonHessian
 from .laplace import LaplaceCovariance
 
+
 __all__ = [
     "EnsembleCovariance",
     "GaussNewtonHessian",

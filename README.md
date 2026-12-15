@@ -109,7 +109,7 @@ pipekit-ops = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "p
 pipekit-cycle = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-cycle", tag = "pipekit-array-v0.3.0" }
 ```
 
-The extras are `data` (xarray and NumPy for the dataset utilities), `viz` (matplotlib and seaborn), `examples` (matplotlib, loguru and tqdm for the notebook helpers), `jlab` (Jupyter, jupytext and nbconvert, to run and build the tutorials), `exp` (wandb, Hydra, loguru and plotting, for experiments), `persist` (pipekit-jax and pipekit-experiment), `train` (pipekit-train) and `all`. The `persist` and `train` extras need their pipekit packages mapped as above, at the same tag. The tutorials need `viz`:
+The extras are `data` (xarray and NumPy for the dataset utilities), `viz` (matplotlib and seaborn), `persist` (pipekit-jax and pipekit-experiment), `train` (pipekit-train) and `all`. The `persist` and `train` extras need their pipekit packages mapped as above, at the same tag. The tutorials need `viz`:
 
 ```toml
 [project]
@@ -329,13 +329,13 @@ scripts/          ← build_docs.py, the two-tool docs build
 ## ⚙️ Development
 
 ```bash
-make install      # uv sync --all-extras, then the pre-commit hooks
-make uv-format    # ruff format . and ruff check --fix .
-make uv-lint      # ruff format --check ., ruff check --no-fix . and ty check src/vardax
-make test      # the unit tier
-make test-extended  # the slow and integration tiers
-make docs         # the MyST site and the MkDocs API reference, tutorials executed
-make docs-serve   # the same without executing the tutorials, at http://127.0.0.1:8000
+uv run poe install      # uv sync --all-extras, then the pre-commit hooks
+uv run poe format    # ruff format . and ruff check --fix .
+uv run poe lint      # ruff format --check ., ruff check --no-fix . and ty check src/vardax
+uv run poe test      # the unit tier
+uv run poe test-extended  # the slow and integration tiers
+uv run poe docs         # the MyST site and the Zensical API reference, tutorials executed
+uv run poe docs-serve   # the same without executing the tutorials, at http://127.0.0.1:8000
 ```
 
 Formatting, linting, type checking and the tests must all pass before a commit is pushed. Commits follow Conventional Commits and release-please cuts the versions; committed `.ipynb` files are rejected by a pre-commit hook, so edit the jupytext `.py` source. [`AGENTS.md`](AGENTS.md) has the full workflow.

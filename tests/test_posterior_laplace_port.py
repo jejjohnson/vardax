@@ -15,6 +15,7 @@ import pytest
 
 import vardax as vdx
 
+
 # float64 for the 1e-10 closed forms, scoped to this module (conftest.py)
 pytestmark = pytest.mark.usefixtures("x64")
 

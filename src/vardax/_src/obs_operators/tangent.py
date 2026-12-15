@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from jaxtyping import Array, Float
 import lineax as lx
+from jaxtyping import Array, Float
 
 
 def obs_tangent(obs_op: Any, state: Float[Array, ...]) -> lx.AbstractLinearOperator:

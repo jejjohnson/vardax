@@ -25,6 +25,7 @@ import pytest
 
 import vardax as vdx
 
+
 N_STATE, N_STEPS = 4, 3
 
 

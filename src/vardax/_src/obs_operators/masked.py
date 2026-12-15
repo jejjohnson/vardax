@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import equinox as eqx
 import jax
-from jaxtyping import Array, Float
 import lineax as lx
+from jaxtyping import Array, Float
 
 
 class MaskedIdentity(eqx.Module):

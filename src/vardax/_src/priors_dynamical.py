@@ -20,6 +20,7 @@ from jaxtyping import Array, PyTree
 from vardax._src.errors import ShapeError
 from vardax._src.utils.patches import time_patches
 
+
 Solver = dfx.AbstractSolver
 StepSizeController = dfx.AbstractStepSizeController
 Adjoint = dfx.AbstractAdjoint
@@ -493,7 +494,9 @@ class DynTrajectory(DynamicalPrior):
         >>> traj.shape
         (6, 2)
         >>> bool(
-        ...     jnp.allclose(traj[-1], jnp.array([1.0, 2.0]) * jnp.exp(-0.5), atol=1e-3)
+        ...     jnp.allclose(
+        ...         traj[-1], jnp.array([1.0, 2.0]) * jnp.exp(-0.5), atol=1e-3
+        ...     )
         ... )
         True
 

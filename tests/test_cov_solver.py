@@ -17,6 +17,7 @@ import pytest
 import vardax
 from vardax import Batch1D, CallableObs, ThreeDVar
 
+
 AUTO = lx.AutoLinearSolver(well_posed=True)
 
 

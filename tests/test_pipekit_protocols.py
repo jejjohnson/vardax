@@ -34,6 +34,7 @@ from vardax import (
     RegressionHead,
 )
 
+
 # end-to-end: several components (or pipekit / the docs) together
 pytestmark = pytest.mark.integration
 

@@ -8,11 +8,11 @@ from __future__ import annotations
 
 import warnings
 
-from argminax.adjoint import KStep, OneStep
 import equinox as eqx
 import jax
 import jax.numpy as jnp
 import pytest
+from argminax.adjoint import KStep, OneStep
 
 import vardax as vdx
 

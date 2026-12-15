@@ -29,6 +29,7 @@ from vardax import (
     point_obs_cost,
 )
 
+
 N = 6
 AXIS = jnp.arange(float(N))
 

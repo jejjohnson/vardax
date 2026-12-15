@@ -50,7 +50,7 @@ jobs:
       - name: Install dependencies
         run: uv sync --group docs
 
-      # Builds the MkDocs API reference and the MyST prose site (executing the
+      # Builds the Zensical API reference and the MyST prose site (executing the
       # tutorials), assembles them and checks every internal link.
       - name: Build and verify the documentation site (strict)
         env:

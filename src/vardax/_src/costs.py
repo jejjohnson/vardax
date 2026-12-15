@@ -215,7 +215,9 @@ def variational_cost(
         prior term vanishes, leaving the weighted observation MSE.
 
         >>> import jax.numpy as jnp, vardax
-        >>> batch = vardax.Batch1D(input=jnp.zeros((1, 2, 4)), mask=jnp.ones((1, 2, 4)))
+        >>> batch = vardax.Batch1D(
+        ...     input=jnp.zeros((1, 2, 4)), mask=jnp.ones((1, 2, 4))
+        ... )
         >>> x = jnp.ones((1, 2, 4))
         >>> float(vardax.variational_cost(x, batch, vardax.IdentityPrior()))
         0.5
@@ -274,7 +276,9 @@ def variational_cost_grad(
 
     Examples:
         >>> import jax.numpy as jnp, vardax
-        >>> batch = vardax.Batch1D(input=jnp.zeros((1, 2, 4)), mask=jnp.ones((1, 2, 4)))
+        >>> batch = vardax.Batch1D(
+        ...     input=jnp.zeros((1, 2, 4)), mask=jnp.ones((1, 2, 4))
+        ... )
         >>> x = jnp.ones((1, 2, 4))
         >>> g = vardax.variational_cost_grad(x, batch, vardax.IdentityPrior())
         >>> g.shape
@@ -283,7 +287,9 @@ def variational_cost_grad(
         It matches ``jax.grad`` of the cost.
 
         >>> import jax
-        >>> ref = jax.grad(vardax.variational_cost)(x, batch, vardax.IdentityPrior())
+        >>> ref = jax.grad(vardax.variational_cost)(
+        ...     x, batch, vardax.IdentityPrior()
+        ... )
         >>> bool(jnp.allclose(g, ref))
         True
     """
@@ -321,7 +327,9 @@ def decomposed_loss(
 
     Examples:
         >>> import jax.numpy as jnp, vardax
-        >>> batch = vardax.Batch1D(input=jnp.zeros((1, 2, 4)), mask=jnp.ones((1, 2, 4)))
+        >>> batch = vardax.Batch1D(
+        ...     input=jnp.zeros((1, 2, 4)), mask=jnp.ones((1, 2, 4))
+        ... )
         >>> x = jnp.ones((1, 2, 4))
         >>> parts = vardax.decomposed_loss(x, batch, vardax.IdentityPrior())
         >>> sorted(parts)
@@ -456,7 +464,9 @@ def strong_variational_cost(
         >>> import jax.numpy as jnp, vardax
         >>> ts = jnp.arange(3.0)
         >>> forward = lambda x0, ts: jnp.broadcast_to(x0[:, None], (1, 3, 4))
-        >>> batch = vardax.Batch1D(input=jnp.zeros((1, 3, 4)), mask=jnp.ones((1, 3, 4)))
+        >>> batch = vardax.Batch1D(
+        ...     input=jnp.zeros((1, 3, 4)), mask=jnp.ones((1, 3, 4))
+        ... )
         >>> x0 = jnp.ones((1, 4))
         >>> float(vardax.strong_variational_cost(x0, ts, batch, forward))
         0.5

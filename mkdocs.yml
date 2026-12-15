@@ -1,4 +1,4 @@
-# MkDocs builds only the API reference, from the docstrings, into site/.
+# Zensical (which reads this file as is) builds only the API reference, from the docstrings, into site/.
 # The prose half (maths reference, tutorials, design docs) is a MyST site
 # under docs/myst.yml; scripts/build_docs.py builds both and mounts this one
 # at /reference/. See docs/README.md.
@@ -13,7 +13,7 @@ docs_dir: docs/api
 site_dir: site
 
 # Links from the API pages into the prose are absolute URLs to the deployed
-# MyST site, which MkDocs cannot see.
+# MyST site, which Zensical cannot see.
 validation:
   links:
     unrecognized_links: ignore
@@ -21,6 +21,8 @@ validation:
 
 theme:
   name: material
+  # Zensical's Material-compatible look; `modern` is its newer default.
+  variant: classic
   features:
     - navigation.tabs
     - navigation.tabs.sticky

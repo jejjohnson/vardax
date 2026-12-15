@@ -10,12 +10,12 @@ vocabulary, and ``integrix.march.DiffraxForwardModel`` slots into
 from __future__ import annotations
 
 import equinox as eqx
-from integrix.march import DiffraxForwardModel
 import jax
 import jax.numpy as jnp
 import lineax as lx
 import optimistix as optx
 import pytest
+from integrix.march import DiffraxForwardModel
 
 import vardax as vdx
 from vardax._src._types import Batch1D

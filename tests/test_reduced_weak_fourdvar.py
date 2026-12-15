@@ -17,6 +17,7 @@ import pytest
 
 import vardax as vdx
 
+
 N, T = 3, 2  # T model-error steps, so T + 1 = 3 times
 TRANSITION = np.array([[0.9, 0.2, 0.0], [-0.1, 0.8, 0.1], [0.0, 0.3, 0.7]])
 Q_VAR = 0.2

@@ -25,7 +25,9 @@ class Batch1D(eqx.Module):
 
     Examples:
         >>> import jax.numpy as jnp, vardax
-        >>> batch = vardax.Batch1D(input=jnp.zeros((2, 5, 8)), mask=jnp.ones((2, 5, 8)))
+        >>> batch = vardax.Batch1D(
+        ...     input=jnp.zeros((2, 5, 8)), mask=jnp.ones((2, 5, 8))
+        ... )
         >>> batch.input.shape, batch.target is None
         ((2, 5, 8), True)
 
@@ -37,7 +39,9 @@ class Batch1D(eqx.Module):
 
         It feeds the cost functions.
 
-        >>> float(vardax.variational_cost(batch.input, batch, vardax.IdentityPrior()))
+        >>> float(
+        ...     vardax.variational_cost(batch.input, batch, vardax.IdentityPrior())
+        ... )
         0.0
     """
 

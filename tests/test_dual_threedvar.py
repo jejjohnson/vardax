@@ -8,7 +8,6 @@ x⋆ = μ_x + Σ_x Gᵀ (G Σ_x Gᵀ + Σ_ε,oo)⁻¹ (y_o − G μ_x) over the 
 
 from __future__ import annotations
 
-from argminax.solve import GaussNewtonCG
 import einx
 import equinox as eqx
 import jax
@@ -17,8 +16,10 @@ import lineax as lx
 import numpy as np
 import optimistix as optx
 import pytest
+from argminax.solve import GaussNewtonCG
 
 import vardax as vdx
+
 
 N, M = 7, 4
 PSD = lx.positive_semidefinite_tag

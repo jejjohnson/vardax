@@ -13,9 +13,9 @@ import equinox as eqx
 import gaussx_infer
 import jax
 import jax.numpy as jnp
-from jaxtyping import Array, Bool, Float, Int
 import lineax as lx
 import optimistix as optx
+from jaxtyping import Array, Bool, Float, Int
 
 from vardax._src.obs_operators.callable import CallableObs
 from vardax._src.utils.covariance import whitener

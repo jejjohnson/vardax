@@ -8,4 +8,5 @@ not reimplement cycle orchestration; these factories just pull the
 
 from .da_cycle import VarDACycle, VarSmootherCycle
 
+
 __all__ = ["VarDACycle", "VarSmootherCycle"]

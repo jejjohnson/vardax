@@ -16,6 +16,7 @@ import pytest
 
 from vardax import Batch1D, MaskedIdentity, OptimalInterpolation
 
+
 _FACTOR = jnp.array([[2.0, 0.5], [0.5, 1.0]])
 
 

@@ -1,12 +1,13 @@
 """Four-test suite (oracle, property, gradient, transforms) for the cost forwards."""
 
-from hypothesis import given, settings, strategies as st
 import hypothesis.extra.numpy as hnp
 import jax
 import jax.numpy as jnp
 import numpy as np
+from hypothesis import given, settings, strategies as st
 
 import vardax as vdx
+
 
 SETTINGS = settings(max_examples=20, deadline=None)
 _FLOATS = st.floats(-3.0, 3.0, allow_nan=False, allow_infinity=False)

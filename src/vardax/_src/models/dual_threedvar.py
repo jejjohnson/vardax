@@ -11,11 +11,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from argminax.solve import DualSolution, incremental_dual_solve
 import equinox as eqx
 import jax
-from jaxtyping import Array, Float
 import lineax as lx
+from argminax.solve import DualSolution, incremental_dual_solve
+from jaxtyping import Array, Float
 
 from vardax._src._types import Batch1D, PointObsBatch
 from vardax._src.errors import ConfigurationError, UnsupportedInputError
@@ -89,7 +89,10 @@ class DualThreeDVar(eqx.Module):
         ...     input=jnp.full((1, 3), 4.0), mask=jnp.array([[1.0, 0.0, 0.0]])
         ... )
         >>> common = dict(
-        ...     obs_op=square, prior_mean=jnp.ones(3), prior_cov_op=eye, obs_cov_op=eye
+        ...     obs_op=square,
+        ...     prior_mean=jnp.ones(3),
+        ...     prior_cov_op=eye,
+        ...     obs_cov_op=eye,
         ... )
         >>> dual_analysis = vardax.DualThreeDVar(**common, n_outer=10)(half)
         >>> primal_analysis = vardax.ThreeDVar(**common)(half)

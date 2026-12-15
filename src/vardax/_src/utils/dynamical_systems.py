@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from diffrax import ODETerm, SaveAt, Tsit5, diffeqsolve
 import equinox as eqx
 import jax
 import jax.numpy as jnp
+from diffrax import ODETerm, SaveAt, Tsit5, diffeqsolve
 from jaxtyping import Array, Float
 
 

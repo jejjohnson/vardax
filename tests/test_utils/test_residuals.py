@@ -11,12 +11,13 @@ residual of a wrong coefficient (the negative controls).
 
 from __future__ import annotations
 
-from functax import diffops
 import jax
 import jax.numpy as jnp
 import pytest
+from functax import diffops
 
 from vardax.examples import advection_diffusion_2d, navier_stokes_vorticity_2d
+
 
 EPS32 = float(jnp.finfo(jnp.float32).eps)
 ROUNDOFF_ULPS = 32

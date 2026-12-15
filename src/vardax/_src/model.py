@@ -20,8 +20,8 @@ import einx
 import equinox as eqx
 import jax
 import jax.numpy as jnp
-from jaxtyping import Array, Float, PRNGKeyArray
 import optimistix as optx
+from jaxtyping import Array, Float, PRNGKeyArray
 
 from ._types import Batch1D, Batch2D
 from .descent import learned_descent
@@ -158,7 +158,9 @@ class FourDVarNet1D(eqx.Module):
         ... )
         >>> optimizer = optax.adam(1e-3)
         >>> opt_state = optimizer.init(model)
-        >>> model, opt_state, loss = vdx.train_step(model, target, optimizer, opt_state)
+        >>> model, opt_state, loss = vdx.train_step(
+        ...     model, target, optimizer, opt_state
+        ... )
         >>> loss.shape
         ()
     """

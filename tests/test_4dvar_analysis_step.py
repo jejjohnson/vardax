@@ -16,10 +16,11 @@ import jax.numpy as jnp
 import lineax as lx
 import optimistix as optx
 import pipekit_cycle as pc
-from pipekit_ops import Lambda
 import pytest
+from pipekit_ops import Lambda
 
 import vardax as vdx
+
 
 N, M, W = 4, 3, 3  # state size, observations per time, times per window
 TRANSITION = jnp.array(

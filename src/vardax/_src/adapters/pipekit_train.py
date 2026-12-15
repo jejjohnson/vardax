@@ -171,7 +171,9 @@ class AmortizedNLLTask:
         >>> k_enc, k_head, k_x = jax.random.split(jax.random.PRNGKey(0), 3)
         >>> model = vdx.AmortizedPosterior(
         ...     encoder=vdx.MLPObsEncoder(input_size=4, context_dim=8, key=k_enc),
-        ...     head=vdx.RegressionHead(context_dim=8, state_shape=(1, 4), key=k_head),
+        ...     head=vdx.RegressionHead(
+        ...         context_dim=8, state_shape=(1, 4), key=k_head
+        ...     ),
         ...     config=vdx.AmortizedConfig(head_type="regression"),
         ... )
         >>> def observe(x, key):

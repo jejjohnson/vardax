@@ -5,8 +5,9 @@ import sys
 import jax
 import jax.numpy as jnp
 import jaxtyping
-from jaxtyping import install_import_hook
 import pytest
+from jaxtyping import install_import_hook
+
 
 # The hook only instruments modules imported after it is installed, so
 # vardax must not be imported before this point.

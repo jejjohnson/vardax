@@ -11,6 +11,7 @@ import pytest
 from vardax import ResidualPenalty
 from vardax.examples import advection_diffusion_2d, navier_stokes_vorticity_2d
 
+
 KEY = jax.random.PRNGKey(0)
 
 

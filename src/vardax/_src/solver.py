@@ -56,7 +56,11 @@ def fp_solver_step_1d(
         A fully observed batch returns the data whatever the prior says:
 
         >>> full = vdx.Batch1D(input=jnp.ones((1, 2, 3)), mask=jnp.ones((1, 2, 3)))
-        >>> bool(jnp.all(vdx.fp_solver_step_1d(jnp.zeros((1, 2, 3)), full, prior) == 1))
+        >>> bool(
+        ...     jnp.all(
+        ...         vdx.fp_solver_step_1d(jnp.zeros((1, 2, 3)), full, prior) == 1
+        ...     )
+        ... )
         True
     """
     # x̂ = g_ae(x; θ)

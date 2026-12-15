@@ -10,4 +10,5 @@ from vardax._src.utils.residuals import (
     navier_stokes_vorticity_2d,
 )
 
+
 __all__ = ["advection_diffusion_2d", "navier_stokes_vorticity_2d"]

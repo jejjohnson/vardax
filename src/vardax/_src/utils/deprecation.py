@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 import warnings
+from pathlib import Path
 
 import equinox as eqx
 import jaxtyping
 
 import vardax
+
 
 # Frames inside equinox's constructor machinery, jaxtyping's runtime checks and
 # vardax itself are skipped, so the warning names the line that called vardax
@@ -24,4 +25,5 @@ def warn_deprecated(message: str) -> None:
     Args:
         message: What is deprecated, and what replaces it.
     """
+    # `skip_file_prefixes` finds the caller's frame, so there is no stacklevel.
     warnings.warn(message, DeprecationWarning, skip_file_prefixes=_SKIPPED)

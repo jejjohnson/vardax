@@ -15,6 +15,7 @@ from .strong_fourdvar import StrongFourDVar
 from .threedvar import ThreeDVar
 from .weak_fourdvar import WeakFourDVar
 
+
 __all__ = [
     "DualThreeDVar",
     "IncrementalConfig",

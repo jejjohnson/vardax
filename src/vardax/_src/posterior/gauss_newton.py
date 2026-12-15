@@ -10,8 +10,8 @@ from typing import Any
 
 import equinox as eqx
 import gaussx_infer
-from jaxtyping import Array, Float
 import lineax as lx
+from jaxtyping import Array, Float
 
 from ._bayes_cg import adapter_solvers
 from ._precision import gauss_newton_covariance
@@ -70,7 +70,9 @@ class GaussNewtonHessian(eqx.Module):
         ...     prior_cov_op=eye,
         ...     obs_cov_op=eye,
         ... )
-        >>> batch = vardax.Batch1D(input=jnp.ones((1, 2, 2)), mask=jnp.ones((1, 2, 2)))
+        >>> batch = vardax.Batch1D(
+        ...     input=jnp.ones((1, 2, 2)), mask=jnp.ones((1, 2, 2))
+        ... )
         >>> adapter = vardax.GaussNewtonHessian(prior_cov_op=eye, obs_cov_op=eye)
         >>> post = adapter(model(batch)[0], model, batch)
         >>> bool(jnp.allclose(post.cov.mv(jnp.ones(2)), 1 / 2.25, atol=1e-5))
@@ -89,7 +91,9 @@ class GaussNewtonHessian(eqx.Module):
         ...     sigma=jnp.ones(1),
         ...     valid=jnp.ones(1, bool),
         ... )
-        >>> adapter(model(batch)[0], model, pts)  # doctest: +IGNORE_EXCEPTION_DETAIL
+        >>> adapter(
+        ...     model(batch)[0], model, pts
+        ... )  # doctest: +IGNORE_EXCEPTION_DETAIL
         Traceback (most recent call last):
         ...
         UnsupportedInputError: The posterior adapters do not support ...

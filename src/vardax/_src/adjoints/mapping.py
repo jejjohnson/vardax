@@ -10,14 +10,14 @@ layer: the specs of ``pipekit_cycle.cycles`` become the
 
 from __future__ import annotations
 
-from typing import Any
 import warnings
+from typing import Any
 
+import optimistix as optx
 from argminax.adjoint import (
     KStep,
     to_optimistix_adjoint as argminax_to_optimistix_adjoint,
 )
-import optimistix as optx
 
 from vardax._src.errors import UnsupportedInputError
 
@@ -88,7 +88,9 @@ def to_optimistix_adjoint(spec: Any) -> optx.AbstractAdjoint:
         A spec with no inner-solve meaning is rejected.
 
         >>> from pipekit_cycle.cycles import DirectAdjoint
-        >>> to_optimistix_adjoint(DirectAdjoint())  # doctest: +IGNORE_EXCEPTION_DETAIL
+        >>> to_optimistix_adjoint(
+        ...     DirectAdjoint()
+        ... )  # doctest: +IGNORE_EXCEPTION_DETAIL
         Traceback (most recent call last):
         ...
         UnsupportedInputError: DirectAdjoint does not apply at the inner-solve layer

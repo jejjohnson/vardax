@@ -12,8 +12,8 @@ import equinox as eqx
 import gaussx_linalg
 import jax
 import jax.numpy as jnp
-from jaxtyping import Array, Float
 import lineax as lx
+from jaxtyping import Array, Float
 
 from vardax._src.models._observations import fill_gaps
 from vardax._src.obs_operators.tangent import obs_tangent
@@ -145,7 +145,9 @@ class MultiInstrumentFusion(eqx.Module):
         A weight of 2 on instrument ``b`` doubles its term in the cost, here
         ½ (1 + 4) + 2 · ½ · 16, and halves its block of the flattened Σ_ε:
 
-        >>> weighted = vdx.MultiInstrumentFusion(fusion.registry, weights={"b": 2.0})
+        >>> weighted = vdx.MultiInstrumentFusion(
+        ...     fusion.registry, weights={"b": 2.0}
+        ... )
         >>> obs = {"a": jnp.array([1.0, 2.0]), "b": jnp.array([4.0])}
         >>> float(weighted.cost(jnp.zeros(2), obs))
         18.5

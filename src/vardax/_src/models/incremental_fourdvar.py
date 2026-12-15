@@ -9,21 +9,21 @@ x₀ = μ_x + L_x z, L_x L_xᵀ = Σ_x.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 import dataclasses
 import functools
+from collections.abc import Callable
 from typing import Any
 
-from argminax.solve import GaussNewtonCG
 import equinox as eqx
 import gaussx_infer
 import gaussx_linalg
 import jax
-from jax.flatten_util import ravel_pytree
 import jax.numpy as jnp
-from jaxtyping import Array, Float
 import lineax as lx
 import optimistix as optx
+from argminax.solve import GaussNewtonCG
+from jax.flatten_util import ravel_pytree
+from jaxtyping import Array, Float
 
 from vardax._src._types import Batch1D, PointObsBatch
 from vardax._src.errors import ConfigurationError, InputTypeError
@@ -46,6 +46,7 @@ from vardax._src.obs_operators.point import (
 )
 from vardax._src.utils.covariance import as_covariance, masked_cholesky, whitener
 from vardax._src.utils.deprecation import warn_deprecated
+
 
 # The default budget, and the defaults of the deprecated IncrementalConfig fields:
 # three outer iterations, at most thirty CG steps each, CG tolerances 1e-6.
@@ -128,7 +129,9 @@ class IncrementalConfig(eqx.Module):
         An unknown ``jac`` is rejected at construction, and a configuration
         round-trips:
 
-        >>> vdx.IncrementalConfig(jac="central")  # doctest: +IGNORE_EXCEPTION_DETAIL
+        >>> vdx.IncrementalConfig(
+        ...     jac="central"
+        ... )  # doctest: +IGNORE_EXCEPTION_DETAIL
         Traceback (most recent call last):
         ...
         ConfigurationError: jac must be 'fwd' or 'bwd'; got 'central'.
@@ -269,7 +272,9 @@ class IncrementalFourDVar(eqx.Module):
         ...     prior_cov_op=eye,
         ...     obs_cov_op=eye,
         ... )
-        >>> batch = vardax.Batch1D(input=jnp.ones((1, 1, 3)), mask=jnp.ones((1, 1, 3)))
+        >>> batch = vardax.Batch1D(
+        ...     input=jnp.ones((1, 1, 3)), mask=jnp.ones((1, 1, 3))
+        ... )
         >>> xa = inc(batch)
         >>> xa.shape
         (1, 3)
@@ -285,7 +290,9 @@ class IncrementalFourDVar(eqx.Module):
         ...
         ...     def step(self, x, dt):
         ...         return 0.5 * x
-        >>> window = vardax.Batch1D(input=jnp.ones((1, 2, 3)), mask=jnp.ones((1, 2, 3)))
+        >>> window = vardax.Batch1D(
+        ...     input=jnp.ones((1, 2, 3)), mask=jnp.ones((1, 2, 3))
+        ... )
         >>> one = vardax.IncrementalFourDVar(
         ...     forward=Decay(),
         ...     obs_op=vardax.MaskedIdentity(),

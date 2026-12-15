@@ -16,8 +16,9 @@ import equinox as eqx
 import geonnax.layers as gl
 import jax
 import jax.numpy as jnp
-from jaxtyping import Array, Float, PRNGKeyArray
 import optax
+from jaxtyping import Array, Float, PRNGKeyArray
+
 
 _INPUTS = ("grad", "state", "grad_rms")
 

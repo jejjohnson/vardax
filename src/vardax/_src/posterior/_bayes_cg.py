@@ -12,13 +12,14 @@ import math
 import einx
 import gaussx_infer
 import jax
-from jaxtyping import Array, Float, Int
 import lineax as lx
+from jaxtyping import Array, Float, Int
 
 from vardax._src.errors import UnsupportedInputError
 from vardax._src.utils.shapes import flatten
 
 from .container import Posterior
+
 
 #: The CG of the inverses inside the precision when the adapter's solver is
 #: BayesCG: the default of ``LaplaceCovariance``.
@@ -104,7 +105,11 @@ def bayes_cg_marginals(
         >>> solver = gaussx_infer.BayesCGSolver(max_steps=2, prior="given")
         >>> post = vdx.LaplaceCovariance(
         ...     prior_cov_op=eye, obs_cov_op=eye, solver=solver
-        ... )(jnp.zeros(2), SimpleNamespace(obs_op=vdx.LinearObs(operator=eye)), None)
+        ... )(
+        ...     jnp.zeros(2),
+        ...     SimpleNamespace(obs_op=vdx.LinearObs(operator=eye)),
+        ...     None,
+        ... )
         >>> variance, solver_variance = vdx.bayes_cg_marginals(
         ...     post, solver, prior_cov=eye
         ... )

@@ -52,7 +52,11 @@ class CompositeBasis(eqx.Module):
         The prior is block-diagonal, so ``prior_inv`` divides each block by its own
         variance:
 
-        >>> bool(jnp.allclose(basis.prior_inv(jnp.ones(3)), jnp.array([0.5, 0.5, 2.0])))
+        >>> bool(
+        ...     jnp.allclose(
+        ...         basis.prior_inv(jnp.ones(3)), jnp.array([0.5, 0.5, 2.0])
+        ...     )
+        ... )
         True
 
         A single component is the component itself:

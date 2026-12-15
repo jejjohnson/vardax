@@ -13,9 +13,9 @@ import equinox as eqx
 import jax
 import jax.numpy as jnp
 import jax.tree_util as jtu
-from jaxtyping import Array, Bool, Float, Int, PyTree
 import optax
 import optimistix as optx
+from jaxtyping import Array, Bool, Float, Int, PyTree
 
 from vardax._src.errors import ConfigurationError, ShapeError
 
@@ -156,7 +156,9 @@ class OptimistixMinimiser(eqx.Module):
 
         An invalid iteration cap is rejected.
 
-        >>> vardax.OptimistixMinimiser(max_steps=0)  # doctest: +IGNORE_EXCEPTION_DETAIL
+        >>> vardax.OptimistixMinimiser(
+        ...     max_steps=0
+        ... )  # doctest: +IGNORE_EXCEPTION_DETAIL
         Traceback (most recent call last):
         ...
         ConfigurationError: max_steps must be >= 1, got 0.
@@ -352,7 +354,9 @@ class OptaxMinimiser(eqx.Module):
 
         >>> adam = vardax.OptaxMinimiser(optax.adam(1e-1), max_steps=300)
         >>> x = adam(
-        ...     lambda p, m: 0.5 * jnp.sum((p["a"] - m) ** 2), {"a": jnp.zeros(3)}, m
+        ...     lambda p, m: 0.5 * jnp.sum((p["a"] - m) ** 2),
+        ...     {"a": jnp.zeros(3)},
+        ...     m,
         ... )
         >>> bool(jnp.allclose(x["a"], m, atol=1e-2))
         True

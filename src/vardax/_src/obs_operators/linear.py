@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import equinox as eqx
-from jaxtyping import Array, Float
 import lineax as lx
 import pipekit_cycle as _pc
+from jaxtyping import Array, Float
 
 
 class LinearObs(eqx.Module, _pc.LinearObs):

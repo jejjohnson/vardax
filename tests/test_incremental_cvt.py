@@ -26,6 +26,7 @@ import pytest
 
 import vardax as vdx
 
+
 N_STATE, N_STEPS = 20, 3
 # CG on B cannot beat ε κ(B) ≈ 1.5e-12 for the smooth B below (κ ≈ 7e3): asked for
 # 1e-12 it can stagnate, hit its step cap and raise, depending on the CPU's

@@ -1,16 +1,17 @@
 """Four-test suite (oracle, property, gradient, transforms) for the observation operators."""
 
 import einx
-from hypothesis import given, settings, strategies as st
-from hypothesis.extra import numpy as hnp
 import jax
 import jax.numpy as jnp
 import lineax as lx
 import numpy as np
 import pytest
+from hypothesis import given, settings, strategies as st
+from hypothesis.extra import numpy as hnp
 
 import vardax as vdx
 from vardax._src.obs_operators.tangent import obs_tangent
+
 
 RTOL = 1e-12
 SETTINGS = settings(max_examples=25, deadline=None)

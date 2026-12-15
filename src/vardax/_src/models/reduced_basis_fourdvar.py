@@ -14,9 +14,9 @@ import equinox as eqx
 import gaussx_linalg
 import jax
 import jax.numpy as jnp
-from jaxtyping import Array, Float
 import lineax as lx
 import optimistix as optx
+from jaxtyping import Array, Float
 
 from vardax._src._types import Batch1D, PointObsBatch
 from vardax._src.errors import ConfigurationError
@@ -128,7 +128,9 @@ class ReducedBasisFourDVar(eqx.Module):
         ...     prior_cov_op=eye,
         ...     obs_cov_op=eye,
         ... )
-        >>> batch = vardax.Batch1D(input=jnp.ones((1, 1, 4)), mask=jnp.ones((1, 1, 4)))
+        >>> batch = vardax.Batch1D(
+        ...     input=jnp.ones((1, 1, 4)), mask=jnp.ones((1, 1, 4))
+        ... )
         >>> xa = vardax.ReducedBasisFourDVar(**common)(batch)
         >>> xa.shape
         (1, 4)

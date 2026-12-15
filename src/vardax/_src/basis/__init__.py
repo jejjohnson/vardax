@@ -11,6 +11,7 @@ from .constructors import eof_basis, fourier_basis, rbf_basis, wavelet_basis
 from .linear import LinearBasis, linear_basis
 from .model_error import ModelErrorBasis
 
+
 __all__ = [
     "CompositeBasis",
     "LinearBasis",

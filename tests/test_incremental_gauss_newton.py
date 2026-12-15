@@ -10,7 +10,6 @@ reproduce it to 1e-10 relative wherever the old loop applied Σ_ε⁻¹ and Σ_x
 
 from __future__ import annotations
 
-from argminax.solve import GaussNewtonCG
 import einx
 import equinox as eqx
 import gaussx_linalg
@@ -20,8 +19,10 @@ import lineax as lx
 import numpy as np
 import optimistix as optx
 import pytest
+from argminax.solve import GaussNewtonCG
 
 import vardax as vdx
+
 
 N, T = 6, 3
 PORT_RTOL = 1e-10

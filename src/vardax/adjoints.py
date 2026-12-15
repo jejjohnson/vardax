@@ -13,6 +13,7 @@ from vardax._src.adjoints import (
     to_optimistix_adjoint,
 )
 
+
 __all__ = [
     "AbstractAdjoint",
     "ImplicitAdjoint",

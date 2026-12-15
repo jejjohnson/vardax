@@ -23,6 +23,7 @@ import pytest
 
 import vardax as vdx
 
+
 N_STATE, N_OBS = 40, 30
 
 
