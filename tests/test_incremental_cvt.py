@@ -295,6 +295,7 @@ def test_cvt_posterior_on_a_smooth_prior(x64):
     assert _relative_error(dense, exact) < 1e-8
 
 
+@pytest.mark.slow
 def test_state_space_posterior_is_unchanged(x64):
     """``cvt=False`` keeps the default Laplace adapter in state space."""
     # a rough B, which state-space CG can invert

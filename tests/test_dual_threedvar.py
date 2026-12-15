@@ -132,6 +132,7 @@ def _nonlinear_batch():
     return vdx.Batch1D(input=y * mask, mask=mask)
 
 
+@pytest.mark.slow
 def test_nonlinear_h_reaches_the_primal_minimum(x64):
     batch = _nonlinear_batch()
     bfgs = _nonlinear(minimiser=optx.BFGS(rtol=1e-12, atol=1e-12))(batch)

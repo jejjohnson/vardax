@@ -30,14 +30,14 @@ Requires Python ≥ 3.12, < 3.14, and [`uv`](https://docs.astral.sh/uv/).
 Before opening a PR, run:
 
 ```bash
-uv run pytest tests/ -v               # 147 tests should pass
+make test && make test-docs     # the unit tier and the tests that read the docs
 uv run ruff check .                   # lint
 uv run ruff format --check .          # format
 uv run ty check src/vardax            # typecheck
 uv run --group docs python scripts/build_docs.py   # docs build (needs mystmd: npm install -g mystmd)
 ```
 
-Or just `make uv-test && make uv-lint`. Pre-commit hooks run a subset
+Or just `make test && make uv-lint`. Pre-commit hooks run a subset
 on every commit; CI runs the full set on every PR.
 
 ## Conventional commits

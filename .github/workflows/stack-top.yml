@@ -1,61 +1,81 @@
-name: Stack top
+name: Scope
 
-# Reusable check: is this pull request covered by a PR stacked on top of it?
+# What a run does: whether a pull request stacked on this one already runs for
+# it, which change classes it touches, and so which test jobs, docs build and
+# extra environments it needs. Every workflow that can skip work calls this one.
+# The rules are in .github/scripts/ci.py (`plan`); try them on a branch with:
+#   uv run --script .github/scripts/ci.py plan origin/main
 #
-# A stacked PR's branch contains every commit of the PRs below it, so the
-# expensive jobs (tests, docs build) only need to run on the top PR. This
-# PR is "covered" when an open PR in the same repository uses its head
-# branch as its base AND that child's head already contains this PR's
-# head commit. If the lower PR gained commits the child does not have yet,
-# it is not covered and runs its own jobs. Pushes, fork PRs and PRs with
-# no child always count as the top.
+# Synced from pypackage_template; change it there.
 
 on:
   workflow_call:
+    inputs:
+      weekly:
+        description: Run every tier on every Python and operating system
+        type: boolean
+        default: false
     outputs:
-      is-top:
-        description: "'false' only when a stacked child PR contains this PR's head"
-        value: ${{ jobs.check.outputs.is-top }}
+      unit:
+        description: The unit jobs, as a JSON list
+        value: ${{ jobs.plan.outputs.unit }}
+      docs:
+        description: The docs-test job, as a JSON list
+        value: ${{ jobs.plan.outputs.docs }}
+      extended:
+        description: The slow and integration jobs, as a JSON list
+        value: ${{ jobs.plan.outputs.extended }}
+      validation:
+        description: The validation jobs, as a JSON list
+        value: ${{ jobs.plan.outputs.validation }}
+      packages:
+        description: The workspace packages to test, or * for all of them
+        value: ${{ jobs.plan.outputs.packages }}
+      changed-tests:
+        description: The test files a pull request changes, which the unit budget gates
+        value: ${{ jobs.plan.outputs.changed-tests }}
+      python:
+        description: The lowest supported Python
+        value: ${{ jobs.plan.outputs.python }}
+      coverage:
+        description: Whether the unit tier is whole, so its coverage can be gated
+        value: ${{ jobs.plan.outputs.coverage }}
+      code:
+        description: Whether source, tests or configuration changed
+        value: ${{ jobs.plan.outputs.code }}
+      docs-build:
+        description: Whether the docs site must build
+        value: ${{ jobs.plan.outputs.docs-build }}
 
 permissions:
   contents: read
   pull-requests: read
 
 jobs:
-  check:
-    name: Stack top
+  plan:
     runs-on: ubuntu-latest
     outputs:
-      is-top: ${{ steps.check.outputs.is-top }}
+      unit: ${{ steps.plan.outputs.unit }}
+      docs: ${{ steps.plan.outputs.docs }}
+      extended: ${{ steps.plan.outputs.extended }}
+      validation: ${{ steps.plan.outputs.validation }}
+      packages: ${{ steps.plan.outputs.packages }}
+      changed-tests: ${{ steps.plan.outputs.changed-tests }}
+      python: ${{ steps.plan.outputs.python }}
+      coverage: ${{ steps.plan.outputs.coverage }}
+      code: ${{ steps.plan.outputs.code }}
+      docs-build: ${{ steps.plan.outputs.docs-build }}
     steps:
-      - name: Look for a stacked PR that contains this head
-        id: check
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - uses: astral-sh/setup-uv@v7
+      - id: plan
         env:
           GH_TOKEN: ${{ github.token }}
-          EVENT: ${{ github.event_name }}
-          REPO: ${{ github.repository }}
-          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-          HEAD_REF: ${{ github.head_ref }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          WEEKLY: ${{ inputs.weekly }}
         run: |
-          if [ "$EVENT" != "pull_request" ] || [ "$HEAD_REPO" != "$REPO" ]; then
-            # pushes run everything; a fork's branch name says nothing
-            # about stacks in this repository
-            echo "is-top=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          children=$(gh pr list --repo "$REPO" --base "$HEAD_REF" --state open \
-            --json number,headRefOid,isCrossRepository \
-            --jq '.[] | select(.isCrossRepository | not) | "\(.number) \(.headRefOid)"')
-          while read -r number child_sha; do
-            [ -z "$number" ] && continue
-            # "ahead" or "identical": the child's head contains HEAD_SHA
-            status=$(gh api "repos/$REPO/compare/$HEAD_SHA...$child_sha" --jq .status)
-            if [ "$status" = "ahead" ] || [ "$status" = "identical" ]; then
-              echo "::notice::#$number is stacked on this PR and contains $HEAD_SHA; its run covers these jobs."
-              echo "is-top=false" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            echo "::notice::#$number is stacked on this PR but lacks $HEAD_SHA ($status); running here."
-          done <<< "$children"
-          echo "is-top=true" >> "$GITHUB_OUTPUT"
+          args=()
+          if [[ "$WEEKLY" == "true" ]]; then args+=(--weekly); fi
+          uv run --script .github/scripts/ci.py plan "${args[@]}"
