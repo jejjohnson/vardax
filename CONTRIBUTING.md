@@ -30,7 +30,7 @@ Requires Python ≥ 3.12, < 3.14, and [`uv`](https://docs.astral.sh/uv/).
 Before opening a PR, run:
 
 ```bash
-uv run pytest tests/ -v               # 147 tests should pass
+make uv-test && make uv-test-docs     # the unit tier and the tests that read the docs
 uv run ruff check .                   # lint
 uv run ruff format --check .          # format
 uv run ty check src/vardax            # typecheck

@@ -67,22 +67,28 @@ uv-pre-commit: ## Run all pre-commit hooks
 
 ##@ Testing
 .PHONY: uv-test
-uv-test: ## Run pytest with coverage using uv
-	@printf "$(YELLOW)>>> Launching test suite with verbosity...$(RESET)\n"
-	@uv run pytest $(TESTS) -v
-	@printf "$(GREEN)>>> All tests passed.$(RESET)\n"
+uv-test: ## Run the unit tier: unmarked tests, no coverage
+	@printf "$(YELLOW)>>> Running the unit tests...$(RESET)\n"
+	@uv run --script .github/scripts/ci.py run unit
+	@printf "$(GREEN)>>> Passed!$(RESET)\n"
 
-.PHONY: uv-test-fast
-uv-test-fast: ## Run the fast tier (no slow or integration tests), as PR CI does on every OS
-	@uv run pytest $(TESTS) -n auto -m "not slow and not integration"
+.PHONY: uv-test-docs
+uv-test-docs: ## Run the tests that read a README, a page or a notebook
+	@printf "$(YELLOW)>>> Running the docs tests...$(RESET)\n"
+	@uv run --script .github/scripts/ci.py run docs
+	@printf "$(GREEN)>>> Passed!$(RESET)\n"
 
-.PHONY: uv-test-slow
-uv-test-slow: ## Run the slow tier (tests over ~3 s)
-	@uv run pytest $(TESTS) -n auto -m slow
+.PHONY: uv-test-extended
+uv-test-extended: ## Run the slow and integration tests (CI runs them after the merge)
+	@printf "$(YELLOW)>>> Running the extended tests...$(RESET)\n"
+	@uv run --script .github/scripts/ci.py run extended
+	@printf "$(GREEN)>>> Passed!$(RESET)\n"
 
-.PHONY: uv-test-integration
-uv-test-integration: ## Run the end-to-end integration tier
-	@uv run pytest $(TESTS) -n auto -m integration
+.PHONY: uv-test-all
+uv-test-all: ## Run every tier, validation included
+	@printf "$(YELLOW)>>> Running every test...$(RESET)\n"
+	@uv run --script .github/scripts/ci.py run all
+	@printf "$(GREEN)>>> Passed!$(RESET)\n"
 
 .PHONY: uv-test-cov
 uv-test-cov: ## Run pytest with coverage report

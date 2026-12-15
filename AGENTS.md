@@ -20,8 +20,9 @@ ruff check --no-fix .
 # Type checking — the package only, as the CI Type Check job does
 ty check src/vardax/
 
-# Tests
-python -m pytest tests/ -x -q
+# Tests — the unit tier and the tests that read the docs (see "Test tiers")
+make uv-test
+make uv-test-docs
 ```
 
 Ruff runs on `.` rather than `src/vardax/` because CI does: a lint error in
@@ -34,10 +35,32 @@ Alternatively, use the Makefile shortcuts:
 ```bash
 make uv-format   # ruff format . + ruff check --fix .
 make uv-lint     # ruff format --check . + ruff check --no-fix . + ty check src/vardax
-make uv-test     # pytest
+make uv-test     # the unit tier
+make uv-test-docs      # the tests that read a README, a page or a notebook
+make uv-test-extended  # the slow and integration tests (CI runs them after the merge)
+make uv-test-all       # every tier
 ```
 
 All four must be **clean (exit 0)** before any commit is pushed.
+
+### Test tiers
+
+The tiers, their names and the workflows are the same in every repository of the stack; the rules are in geostack's [testing strategy](https://github.com/jejjohnson/geostack/blob/main/docs/design/testing_strategy.md).
+
+- **Unmarked (unit):** offline, deterministic, at most 5 s. CI fails an unmarked test that takes longer when the pull request changes its file, and lists the others in the job summary, because the first test to need a compiled JAX function pays for it.
+- **`@pytest.mark.docs`:** reads a README, a docs page, a notebook or a skill card. A docs-only pull request runs only these, so CI fails an unmarked test that opens such a file.
+- **`@pytest.mark.slow`:** correct but over 5 s. Make it smaller first. For a parametrised test, mark only the expensive cases (`pytest.param(..., marks=pytest.mark.slow)`).
+- **`@pytest.mark.integration`:** an end-to-end workflow, or several stack libraries together. A module marks itself with a module-level `pytestmark`.
+- **`@pytest.mark.validation`:** compares with a reference outside the repository: published numbers, data, another implementation.
+
+| Event | Tiers |
+|---|---|
+| Pull request | unit and docs, by what changed |
+| Pull request with the `ci:full` label (add it when a solver, a cycle or an amortized model changes) | slow and integration too |
+| Push to main, or `gh workflow run ci.yml --ref <branch>` | unit, docs, slow, integration |
+| Weekly (`full-tests.yml`) | all, on the lowest and the newest Python, and on macOS |
+
+Coverage of the unit tier is gated by `fail_under` in `pyproject.toml`, a ratchet that is never lowered to make a PR pass. A failure on main files an issue labelled `ci-failure`, and the next run that passes the same tests closes it. `uv run --script .github/scripts/ci.py plan origin/main` shows what a branch would run. What differs from other repositories goes in `[tool.geostack.ci]` in `pyproject.toml`; `ci.yml` and the `ci*.py` scripts are synced from pypackage_template and are never edited here.
 
 ---
 

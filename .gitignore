@@ -105,9 +105,6 @@ dmypy.json
 # Pyre type checker
 .pyre/
 
-# uv
-uv.lock
-
 # Data files
 *.npz
 *.nc
