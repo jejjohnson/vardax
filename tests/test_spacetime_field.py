@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import equinox as eqx
-from functax import diffops
 import geonnax
 import jax
 import jax.numpy as jnp
 import lineax as lx
 import optax
 import pytest
+from functax import diffops
 
 import vardax
 from vardax import (
@@ -24,6 +24,7 @@ from vardax import (
     SpaceTimeFieldVar,
     point_obs_cost,
 )
+
 
 KEY = jax.random.PRNGKey(0)
 

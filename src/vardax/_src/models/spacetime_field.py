@@ -13,8 +13,8 @@ import einx
 import equinox as eqx
 import jax
 import jax.numpy as jnp
-from jaxtyping import Array, Float, Int, PRNGKeyArray, PyTree, Real
 import numpy as np
+from jaxtyping import Array, Float, Int, PRNGKeyArray, PyTree, Real
 
 from vardax._src._types import PointObsBatch
 from vardax._src.costs import ResidualPenalty
@@ -77,7 +77,11 @@ class SpaceTimeFieldResult(eqx.Module):
         ... )
         >>> result = ana(obs)
         >>> query = jnp.array([[0.0, 2.0], [0.0, 3.0]])
-        >>> bool(jnp.allclose(result.evaluate(query), jnp.array([2.0, 3.0]), atol=1e-2))
+        >>> bool(
+        ...     jnp.allclose(
+        ...         result.evaluate(query), jnp.array([2.0, 3.0]), atol=1e-2
+        ...     )
+        ... )
         True
         >>> bool(result.grad_norm < 1e-3)
         True
@@ -455,13 +459,13 @@ class SpaceTimeFieldVar(eqx.Module):
             grid = jnp.asarray(grid)
             if grid.ndim != 2:
                 raise GridError(f"grid must be 2-D (N, D); got shape {grid.shape}.")
-        if self.residual is not None and self.residual.sampler is not None:
-            if key is None:
-                raise MissingInputError(
-                    "The residual penalty has a sampler: pass key= to "
-                    "as_analysis_step to draw the collocation points, which "
-                    "every cycle then reuses."
-                )
+        sampled = self.residual is not None and self.residual.sampler is not None
+        if sampled and key is None:
+            raise MissingInputError(
+                "The residual penalty has a sampler: pass key= to "
+                "as_analysis_step to draw the collocation points, which "
+                "every cycle then reuses."
+            )
         model = eqx.tree_at(
             lambda tree: tree.residual,
             self,

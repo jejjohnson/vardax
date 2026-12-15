@@ -21,6 +21,7 @@ from vardax import (
     linear_basis,
 )
 
+
 GRID_Y = np.linspace(0.0, 1.0, 8)
 GRID_X = np.linspace(0.0, 2.0, 16)
 GRID_SHAPE = (GRID_Y.size, GRID_X.size)

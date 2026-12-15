@@ -17,6 +17,7 @@ import pytest
 
 import vardax as vdx
 
+
 N = 3
 STATE = jax.ShapeDtypeStruct((N,), jnp.float32)
 

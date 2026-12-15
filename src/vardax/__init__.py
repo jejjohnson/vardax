@@ -180,6 +180,7 @@ from vardax._src.utils.viz import (
     plot_reconstruction_comparison,
 )
 
+
 __all__ = [
     # Types
     "Batch1D",

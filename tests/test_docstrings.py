@@ -8,7 +8,7 @@ and three classes of mistake silently degrade the built docs:
   admonition, and the ``>>>`` lines collapse into a run-together
   paragraph instead of a highlighted code block.
 * Sphinx/RST math roles (``:math:``, ``.. math::``) are not rendered
-  by MkDocs — equations must use arithmatex ``$...$`` / ``$$...$$``.
+  by Zensical — equations must use arithmatex ``$...$`` / ``$$...$$``.
 * Unbalanced ``$$`` math fences leave raw TeX in the rendered page.
 
 These tests parse every docstring in the package exactly the way the
@@ -19,8 +19,8 @@ reach the published site again.
 from __future__ import annotations
 
 import griffe
-from griffe import Docstring, DocstringSectionKind, Parser
 import pytest
+from griffe import Docstring, DocstringSectionKind, Parser
 
 
 def _iter_docstrings(obj, seen):
@@ -90,7 +90,7 @@ def test_examples_sections_contain_code(all_docstrings):
 def test_no_sphinx_math_roles(all_docstrings):
     """Equations must use arithmatex ``$``/``$$`` syntax, not RST roles.
 
-    MkDocs does not render ``:math:`` or ``.. math::`` — they appear
+    Zensical does not render ``:math:`` or ``.. math::`` — they appear
     as literal text in the built pages.
     """
     offenders = [
@@ -99,7 +99,7 @@ def test_no_sphinx_math_roles(all_docstrings):
         if ":math:" in docstring.value or ".. math::" in docstring.value
     ]
     assert not offenders, (
-        f"Sphinx math roles do not render under MkDocs — use $...$ "
+        f"Sphinx math roles do not render under Zensical — use $...$ "
         f"inline or $$...$$ display blocks instead: {offenders}"
     )
 

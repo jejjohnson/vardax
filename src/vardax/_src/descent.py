@@ -10,11 +10,11 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from argminax.adjoint import KStep
 import equinox as eqx
 import jax
-from jaxtyping import Array, Float, Int
 import optimistix as optx
+from argminax.adjoint import KStep
+from jaxtyping import Array, Float, Int
 
 from .protocols import GradModulator
 
@@ -175,7 +175,9 @@ def learned_descent(
         Gradients through the last step only:
 
         >>> from argminax.adjoint import KStep
-        >>> loss = lambda r: vdx.learned_descent(cost, r, x0, 5, adjoint=KStep(1)).sum()
+        >>> loss = lambda r: vdx.learned_descent(
+        ...     cost, r, x0, 5, adjoint=KStep(1)
+        ... ).sum()
         >>> grads = jax.grad(loss)(vdx.GradientDescent(jnp.asarray(0.1)))
         >>> grads.step_size.shape
         ()

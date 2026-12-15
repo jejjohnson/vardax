@@ -13,14 +13,15 @@ import einx
 import equinox as eqx
 import jax
 import jax.numpy as jnp
-from jaxtyping import Array, Float
 import lineax as lx
+from jaxtyping import Array, Float
 
 from vardax._src._types import Batch1D
 from vardax._src.errors import InputTypeError, ShapeError
 from vardax._src.obs_operators.point import require_obs_cov
 from vardax._src.parameterization import LinearParameterization
 from vardax._src.utils.covariance import as_covariance
+
 
 #: ``analyse_one(μ_x, y, m, h, Σ_ε)`` for one sample.
 AnalyseOne = Callable[
@@ -84,7 +85,9 @@ def analyse_forecast(
         ...     obs_err_cov=None,
         ... )
         >>> obs = jnp.array([3.0, jnp.nan])
-        >>> analyse_forecast(replace, forecast=jnp.ones(2), obs=obs, **options).tolist()
+        >>> analyse_forecast(
+        ...     replace, forecast=jnp.ones(2), obs=obs, **options
+        ... ).tolist()
         [3.0, 1.0]
 
         A batch of forecasts is analysed sample by sample:

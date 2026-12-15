@@ -9,8 +9,8 @@ from __future__ import annotations
 import einx
 import equinox as eqx
 import jax.numpy as jnp
-from jaxtyping import Array, ArrayLike, Float
 import numpy as np
+from jaxtyping import Array, ArrayLike, Float
 
 from vardax._src.errors import ConfigurationError, ShapeError
 

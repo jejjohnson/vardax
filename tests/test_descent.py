@@ -1,11 +1,11 @@
 """Tests for learned descent in vardax._src.descent."""
 
-from argminax.adjoint import KStep
 import jax
 import jax.numpy as jnp
 import optax
 import optimistix as optx
 import pytest
+from argminax.adjoint import KStep
 
 import vardax as vdx
 from vardax import (

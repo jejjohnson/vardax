@@ -10,11 +10,12 @@ from typing import Any
 
 import equinox as eqx
 import gaussx_linalg
-from jaxtyping import Array, Float
 import lineax as lx
 import numpy as np
+from jaxtyping import Array, Float
 
 from .container import Posterior
+
 
 # gaussx_linalg.diag_inv: a dense Cholesky up to this size, then Hutchinson
 _DIAG_INV_DENSE_LIMIT = 2048

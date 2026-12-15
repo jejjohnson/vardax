@@ -20,7 +20,7 @@ standard and the design docs do the heavy lifting.
 ```bash
 git clone https://github.com/jejjohnson/vardax.git
 cd vardax
-make install            # uv sync --all-extras + pre-commit install
+uv run poe install            # uv sync --all-extras + pre-commit install
 ```
 
 Requires Python ≥ 3.12, < 3.14, and [`uv`](https://docs.astral.sh/uv/).
@@ -30,14 +30,14 @@ Requires Python ≥ 3.12, < 3.14, and [`uv`](https://docs.astral.sh/uv/).
 Before opening a PR, run:
 
 ```bash
-make test && make test-docs     # the unit tier and the tests that read the docs
+uv run poe test && uv run poe test-docs     # the unit tier and the tests that read the docs
 uv run ruff check .                   # lint
 uv run ruff format --check .          # format
 uv run ty check src/vardax            # typecheck
 uv run --group docs python scripts/build_docs.py   # docs build (needs mystmd: npm install -g mystmd)
 ```
 
-Or just `make test && make uv-lint`. Pre-commit hooks run a subset
+Or just `uv run poe test && uv run poe lint`. Pre-commit hooks run a subset
 on every commit; CI runs the full set on every PR.
 
 ## Conventional commits
@@ -58,7 +58,7 @@ PR titles are validated by the `conventional-commits` workflow.
 ## PR review
 
 - All four CI checks (tests, lint, format, typecheck) must pass.
-- Docs build (`scripts/build_docs.py`: MkDocs API reference, MyST prose site and a link check over both) must pass.
+- Docs build (`scripts/build_docs.py`: Zensical API reference, MyST prose site and a link check over both) must pass.
 - For substantial changes, link to relevant design decisions in
   [`docs/design/decisions.md`](docs/design/decisions.md).
 - Resolve review comment threads after addressing them.

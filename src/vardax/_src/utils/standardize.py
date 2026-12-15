@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from jaxtyping import Array, Float
 import numpy as np
 import xarray as xr
+from jaxtyping import Array, Float
 
 from vardax._src.errors import DataError
 
@@ -105,7 +105,9 @@ def apply_standardization(
         >>> import xarray as xr
         >>> values = xr.DataArray(np.array([1.0, 3.0]), dims="time")
         >>> ds = xr.Dataset({"state": values, "other": values})
-        >>> result = apply_standardization(ds, variables=["state"], mean=2.0, std=1.0)
+        >>> result = apply_standardization(
+        ...     ds, variables=["state"], mean=2.0, std=1.0
+        ... )
         >>> result["state"].values.tolist()
         [-1.0, 1.0]
 

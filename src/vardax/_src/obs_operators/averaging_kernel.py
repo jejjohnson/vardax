@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import equinox as eqx
 import jax.numpy as jnp
-from jaxtyping import Array, Float
 import lineax as lx
+from jaxtyping import Array, Float
 
 
 class AveragingKernel(eqx.Module):
@@ -133,7 +133,9 @@ def averaging_kernel_from_l2(
 
         With w = 0 it returns the prior, and the kernel is a lineax operator:
 
-        >>> op = averaging_kernel_from_l2(jnp.eye(2), jnp.full(2, 2.0), jnp.zeros(2))
+        >>> op = averaging_kernel_from_l2(
+        ...     jnp.eye(2), jnp.full(2, 2.0), jnp.zeros(2)
+        ... )
         >>> type(op.kernel_matrix).__name__
         'MatrixLinearOperator'
         >>> op(jnp.array([9.0, 9.0])).tolist()

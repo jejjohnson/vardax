@@ -20,6 +20,7 @@ from .multi_instrument import (
 )
 from .point import FieldPointObs, GridPointObs, point_obs_cost
 
+
 __all__ = [
     "AveragingKernel",
     "CallableObs",

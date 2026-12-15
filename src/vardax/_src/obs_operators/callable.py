@@ -6,9 +6,9 @@ from collections.abc import Callable
 from typing import Literal
 
 import equinox as eqx
-from jaxtyping import Array, Float
 import lineax as lx
 import pipekit_cycle as _pc
+from jaxtyping import Array, Float
 
 
 class CallableObs(eqx.Module, _pc.CallableObs):

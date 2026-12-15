@@ -10,11 +10,12 @@ from __future__ import annotations
 from collections.abc import Callable
 
 import einx
-from functax import diffops
 import jax.numpy as jnp
+from functax import diffops
 from jaxtyping import Array, Float
 
 from vardax._src.errors import ConfigurationError, ShapeError
+
 
 # Callables, because vardax may not import a dynamical-model library (somax sits
 # above it in the stack); bring your own PDE the same way. Any differentiable field

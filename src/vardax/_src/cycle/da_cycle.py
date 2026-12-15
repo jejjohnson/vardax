@@ -23,6 +23,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+
 try:
     import pipekit_cycle as _pc
 except ImportError as exc:  # pragma: no cover
@@ -90,7 +91,9 @@ def VarDACycle(
         ...
         ...     def step(self, state, dt):
         ...         return state
-        >>> eye = lx.IdentityLinearOperator(jax.ShapeDtypeStruct((1, 4), jnp.float32))
+        >>> eye = lx.IdentityLinearOperator(
+        ...     jax.ShapeDtypeStruct((1, 4), jnp.float32)
+        ... )
         >>> oi = vdx.OptimalInterpolation(
         ...     obs_op=vdx.LinearObs(operator=eye),
         ...     prior_mean=jnp.zeros((1, 4)),
@@ -115,7 +118,9 @@ def VarDACycle(
         A model without ``as_analysis_step`` is rejected.
 
         >>> vdx.VarDACycle(  # doctest: +IGNORE_EXCEPTION_DETAIL
-        ...     forward=IdentityForward(), obs_op=vdx.MaskedIdentity(), model=object()
+        ...     forward=IdentityForward(),
+        ...     obs_op=vdx.MaskedIdentity(),
+        ...     model=object(),
         ... )
         Traceback (most recent call last):
         ...
@@ -187,7 +192,9 @@ def VarSmootherCycle(
         ...
         ...     def step(self, state, dt):
         ...         return state
-        >>> eye = lx.IdentityLinearOperator(jax.ShapeDtypeStruct((1, 4), jnp.float32))
+        >>> eye = lx.IdentityLinearOperator(
+        ...     jax.ShapeDtypeStruct((1, 4), jnp.float32)
+        ... )
         >>> oi = vdx.OptimalInterpolation(
         ...     obs_op=vdx.LinearObs(operator=eye),
         ...     prior_mean=jnp.zeros((1, 4)),

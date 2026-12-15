@@ -9,13 +9,13 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any, Literal
 
-from argminax.curvature import Laplace
 import gaussx_linalg
 import jax
 import jax.core
 import jax.numpy as jnp
-from jaxtyping import Array, Float
 import lineax as lx
+from argminax.curvature import Laplace
+from jaxtyping import Array, Float
 
 from vardax._src._types import Batch1D, PointObsBatch
 from vardax._src.errors import MissingInputError, ShapeError, UnsupportedInputError
@@ -854,7 +854,9 @@ def model_posterior(model: Any, batch: Any, adapter: Any = None) -> Any:
         ...     prior_cov_op=eye,
         ...     obs_cov_op=eye,
         ... )
-        >>> window = vdx.Batch1D(input=jnp.ones((1, 1, 2)), mask=jnp.ones((1, 1, 2)))
+        >>> window = vdx.Batch1D(
+        ...     input=jnp.ones((1, 1, 2)), mask=jnp.ones((1, 1, 2))
+        ... )
         >>> post = model_posterior(model, window)
         >>> bool(jnp.allclose(post.mean, 0.5, atol=1e-3))
         True

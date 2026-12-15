@@ -14,6 +14,7 @@ from jaxtyping import Array, Float, PRNGKeyArray
 
 from vardax._src.errors import ConfigurationError, ShapeError
 
+
 # ---------------------------------------------------------------------------
 # Helper layers
 # ---------------------------------------------------------------------------
@@ -189,7 +190,9 @@ class MLPAEPrior1D(eqx.Module):
 
         A single time step is the default:
 
-        >>> flat = MLPAEPrior1D(state_dim=4, latent_dim=2, key=jax.random.PRNGKey(0))
+        >>> flat = MLPAEPrior1D(
+        ...     state_dim=4, latent_dim=2, key=jax.random.PRNGKey(0)
+        ... )
         >>> flat(jnp.ones((5, 1, 4))).shape
         (5, 1, 4)
     """

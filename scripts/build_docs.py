@@ -5,8 +5,8 @@ The docs are produced by two generators (see ``docs/README.md``):
 
 - **mystmd** builds the prose half (home page, maths reference, tutorials and
   design docs) into ``docs/_build/html``.
-- **MkDocs + mkdocstrings** builds the API reference into ``site/``, and
-  publishes a Sphinx-compatible ``objects.inv`` alongside it.
+- **Zensical + mkdocstrings** builds the API reference into ``site/`` from
+  ``mkdocs.yml``, and publishes a Sphinx-compatible ``objects.inv`` alongside it.
 
 Before the MyST build, each jupytext tutorial in ``docs/notebooks/*.py`` is
 converted to a gitignored ``.ipynb`` next to it and executed, because the repo
@@ -32,20 +32,21 @@ preview of the prose.
 
 from __future__ import annotations
 
-from functools import partial
-from html.parser import HTMLParser
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
 import threading
 import zlib
+from functools import partial
+from html.parser import HTMLParser
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 import cyclopts
 from loguru import logger
+
 
 REPO = Path(__file__).resolve().parent.parent
 MKDOCS_OUT = REPO / "site"
@@ -56,7 +57,7 @@ API_SUBDIR = "reference"
 NOTEBOOKS = MYST_DIR / "notebooks"
 
 # Must match `references.api` in docs/myst.yml. mystmd only loads intersphinx
-# inventories over http(s), so the freshly built MkDocs output is served here
+# inventories over http(s), so the freshly built Zensical output is served here
 # during the MyST build and the resulting URLs are rewritten afterwards.
 API_PORT = 8911
 # No trailing slash: mystmd echoes the configured inventory URL into the page
@@ -330,8 +331,8 @@ def _serve(directory: Path) -> ThreadingHTTPServer:
 
 
 def build_api() -> None:
-    """Build the MkDocs API reference into ``site/``."""
-    _run(["uv", "run", "--group", "docs", "mkdocs", "build", "--strict"], REPO)
+    """Build the Zensical API reference into ``site/``."""
+    _run(["uv", "run", "--group", "docs", "zensical", "build", "--strict"], REPO)
 
 
 def build_notebooks(*, execute: bool) -> None:
@@ -385,7 +386,7 @@ def assemble(base_url: str) -> list[str]:
     if not MYST_OUT.is_dir():
         sys.exit(f"missing MyST output at {MYST_OUT}")
     if not MKDOCS_OUT.is_dir():
-        sys.exit(f"missing MkDocs output at {MKDOCS_OUT}")
+        sys.exit(f"missing Zensical output at {MKDOCS_OUT}")
 
     if PUBLIC.exists():
         shutil.rmtree(PUBLIC)

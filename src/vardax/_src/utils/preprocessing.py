@@ -36,7 +36,9 @@ def train_test_split(
     Examples:
         >>> import numpy as np
         >>> import xarray as xr
-        >>> state = xr.DataArray(np.zeros((5, 3, 2)), dims=["patch", "time", "feature"])
+        >>> state = xr.DataArray(
+        ...     np.zeros((5, 3, 2)), dims=["patch", "time", "feature"]
+        ... )
         >>> ds = xr.Dataset({"state": state})
         >>> train, test = train_test_split(ds, n_train=3, n_test=2)
         >>> train.sizes["patch"], test.sizes["patch"]
@@ -167,7 +169,9 @@ def interpolate_initial_condition(
 
         A single observed time is held constant:
 
-        >>> single = ds.assign(mask=mask * xr.DataArray([1.0, 0.0, 0.0], dims="time"))
+        >>> single = ds.assign(
+        ...     mask=mask * xr.DataArray([1.0, 0.0, 0.0], dims="time")
+        ... )
         >>> interpolate_initial_condition(single)["x_init"].values[0, :, 0].tolist()
         [1.0, 1.0, 1.0]
 

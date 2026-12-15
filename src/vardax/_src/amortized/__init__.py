@@ -13,6 +13,7 @@ from .encoder import IdentityObsEncoder, MLPObsEncoder
 from .heads import ConditionalFlowHead, RegressionHead, ScoreDiffusionHead
 from .posterior import AmortizedPosterior
 
+
 __all__ = [
     "AmortizedConfig",
     "AmortizedPosterior",

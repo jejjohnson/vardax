@@ -20,6 +20,7 @@ import pytest
 
 import vardax as vdx
 
+
 RHO = 0.9
 EXACT = np.array([0.5, 0.0])
 

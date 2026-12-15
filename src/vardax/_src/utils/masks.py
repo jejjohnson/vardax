@@ -147,7 +147,9 @@ def feature_mask(
         ...     coords={"feature": ["x0", "x1"]},
         ... )
         >>> ds = xr.Dataset({"state": state})
-        >>> feature_mask(ds, observed_dims=["x1"])["mask_features"].values[0].tolist()
+        >>> feature_mask(ds, observed_dims=["x1"])["mask_features"].values[
+        ...     0
+        ... ].tolist()
         [0.0, 1.0]
 
         Naming no feature observes nothing:

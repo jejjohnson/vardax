@@ -25,6 +25,7 @@ import vardax as vdx
 from vardax._src import protocols
 from vardax._src.models._rollout import checkpoint_every, rollout
 
+
 N_SITES, DT, FORCING = 40, 0.01, 8.0
 
 

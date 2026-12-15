@@ -16,6 +16,7 @@ import pytest
 import vardax as vdx
 from vardax._src.utils.covariance import guarded_solve, half_weighted_norm
 
+
 N = 4
 PSD = lx.positive_semidefinite_tag
 CG = lx.CG(atol=1e-6, rtol=1e-6)

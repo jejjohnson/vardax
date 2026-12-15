@@ -12,8 +12,8 @@ import equinox as eqx
 import gaussx_infer
 import gaussx_linalg
 import jax
-from jaxtyping import Array, Float
 import lineax as lx
+from jaxtyping import Array, Float
 
 from vardax._src._types import Batch1D, PointObsBatch
 from vardax._src.errors import ConfigurationError, InputTypeError
@@ -85,7 +85,9 @@ class OptimalInterpolation(eqx.Module):
         ...     prior_cov_op=eye,
         ...     obs_cov_op=eye,
         ... )
-        >>> batch = vardax.Batch1D(input=jnp.ones((1, 1, 3)), mask=jnp.ones((1, 1, 3)))
+        >>> batch = vardax.Batch1D(
+        ...     input=jnp.ones((1, 1, 3)), mask=jnp.ones((1, 1, 3))
+        ... )
         >>> xa = oi(batch)
         >>> xa.shape
         (1, 1, 3)

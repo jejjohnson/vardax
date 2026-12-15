@@ -10,10 +10,10 @@ from collections.abc import Callable, Sequence
 from typing import Literal
 
 import einx
-from functax.basis import eigen as fx_eigen, fourier as fx_fourier, local as fx_local
 import jax.numpy as jnp
-from jaxtyping import Array, ArrayLike, Float
 import numpy as np
+from functax.basis import eigen as fx_eigen, fourier as fx_fourier, local as fx_local
+from jaxtyping import Array, ArrayLike, Float
 
 from vardax._src.errors import (
     ConfigurationError,

@@ -19,6 +19,7 @@ import pytest
 import vardax as vdx
 from vardax._src.utils.covariance import as_covariance, half_weighted_norm
 
+
 N = 6
 PSD = lx.positive_semidefinite_tag
 

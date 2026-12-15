@@ -5,9 +5,9 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 import einx
+import jax.numpy as jnp
 from functax.geometry import Axis, Points, RectilinearGrid
 from functax.interp import Linear, Policies
-import jax.numpy as jnp
 from jaxtyping import Array, Float, Int
 
 

@@ -5,16 +5,17 @@ from __future__ import annotations
 import functools
 
 import equinox as eqx
-from hypothesis import given, settings, strategies as st
-from hypothesis.extra import numpy as hnp
 import jax
 import jax.numpy as jnp
 import lineax as lx
 import numpy as np
 import optimistix as optx
 import pytest
+from hypothesis import given, settings, strategies as st
+from hypothesis.extra import numpy as hnp
 
 import vardax as vdx
+
 
 N = 3
 # Dense SPD background covariance, diagonal observation covariance, background.

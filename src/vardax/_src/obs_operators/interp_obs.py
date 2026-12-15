@@ -6,9 +6,9 @@ import equinox as eqx
 import gaussx_linalg
 import jax
 import jax.numpy as jnp
-from jaxtyping import Array, ArrayLike, Float, Int
 import lineax as lx
 import numpy as np
+from jaxtyping import Array, ArrayLike, Float, Int
 
 from vardax._src.errors import GridError, ShapeError
 from vardax._src.obs_operators.stencil import linear_stencil

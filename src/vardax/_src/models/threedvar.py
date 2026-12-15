@@ -13,9 +13,9 @@ import equinox as eqx
 import gaussx_linalg
 import jax
 import jax.numpy as jnp
-from jaxtyping import Array, Float
 import lineax as lx
 import optimistix as optx
+from jaxtyping import Array, Float
 
 from vardax._src._types import Batch1D, PointObsBatch
 from vardax._src.errors import ConfigurationError, InputTypeError
@@ -118,14 +118,18 @@ class ThreeDVar(eqx.Module):
         the closed-form BLUE, x⋆ = y / 2:
 
         >>> import jax, jax.numpy as jnp, lineax as lx, vardax
-        >>> eye = lx.IdentityLinearOperator(jax.ShapeDtypeStruct((1, 3), jnp.float32))
+        >>> eye = lx.IdentityLinearOperator(
+        ...     jax.ShapeDtypeStruct((1, 3), jnp.float32)
+        ... )
         >>> three = vardax.ThreeDVar(
         ...     obs_op=vardax.MaskedIdentity(),
         ...     prior_mean=jnp.zeros((1, 3)),
         ...     prior_cov_op=eye,
         ...     obs_cov_op=eye,
         ... )
-        >>> batch = vardax.Batch1D(input=jnp.ones((1, 1, 3)), mask=jnp.ones((1, 1, 3)))
+        >>> batch = vardax.Batch1D(
+        ...     input=jnp.ones((1, 1, 3)), mask=jnp.ones((1, 1, 3))
+        ... )
         >>> xa = three(batch)
         >>> xa.shape
         (1, 1, 3)

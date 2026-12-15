@@ -11,15 +11,16 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import gaussx_linalg
-from gaussx_linalg._primitives._inv import InverseOperator
 import jax
 import jax.numpy as jnp
 import lineax as lx
 import numpy as np
 import pytest
+from gaussx_linalg._primitives._inv import InverseOperator
 
 import vardax as vdx
 from vardax._src.utils.covariance import inverse_operator
+
 
 N_STATE = 3
 

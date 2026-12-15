@@ -13,9 +13,9 @@ import equinox as eqx
 import gaussx_linalg
 import jax
 import jax.numpy as jnp
-from jaxtyping import Array, Float
 import lineax as lx
 import optimistix as optx
+from jaxtyping import Array, Float
 
 from vardax._src._types import Batch1D, PointObsBatch
 from vardax._src.minimisers import minimise
@@ -116,7 +116,9 @@ class StrongFourDVar(eqx.Module):
         ...     def step(self, x, dt):
         ...         return 0.5 * x
         >>> eye = lx.IdentityLinearOperator(jax.ShapeDtypeStruct((3,), jnp.float32))
-        >>> window = vardax.Batch1D(input=jnp.ones((1, 2, 3)), mask=jnp.ones((1, 2, 3)))
+        >>> window = vardax.Batch1D(
+        ...     input=jnp.ones((1, 2, 3)), mask=jnp.ones((1, 2, 3))
+        ... )
         >>> decay = vardax.StrongFourDVar(
         ...     forward=Decay(),
         ...     obs_op=vardax.MaskedIdentity(),

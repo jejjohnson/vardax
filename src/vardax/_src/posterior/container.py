@@ -13,8 +13,8 @@ import equinox as eqx
 import gaussx_infer
 import gaussx_linalg
 import jax
-from jaxtyping import Array, Float, PRNGKeyArray
 import lineax as lx
+from jaxtyping import Array, Float, PRNGKeyArray
 
 from vardax._src.errors import ShapeError, UnsupportedInputError
 from vardax._src.utils.shapes import flatten
@@ -69,7 +69,9 @@ class Posterior(eqx.Module):
         >>> import jax, lineax as lx
         >>> mean = jnp.zeros(2)
         >>> eye = lx.IdentityLinearOperator(jax.ShapeDtypeStruct((2,), mean.dtype))
-        >>> gauss = vdx.Posterior(mean=mean, cov=eye, provenance={"adapter": "demo"})
+        >>> gauss = vdx.Posterior(
+        ...     mean=mean, cov=eye, provenance={"adapter": "demo"}
+        ... )
         >>> gauss.cov.mv(jnp.ones(2)).shape, gauss.provenance["adapter"]
         ((2,), 'demo')
 

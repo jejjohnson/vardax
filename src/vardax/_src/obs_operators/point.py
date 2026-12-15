@@ -12,9 +12,9 @@ import einx
 import equinox as eqx
 import jax
 import jax.numpy as jnp
-from jaxtyping import Array, Float
 import lineax as lx
 import numpy as np
+from jaxtyping import Array, Float
 
 from vardax._src._types import PointObsBatch
 from vardax._src.errors import (
@@ -114,7 +114,9 @@ def point_obs_cost(
         ...     sigma=jnp.array([1.0]),
         ...     valid=jnp.array([True]),
         ... )
-        >>> float(vardax.point_obs_cost(point_op(jnp.zeros((1, 3)), single), single))
+        >>> float(
+        ...     vardax.point_obs_cost(point_op(jnp.zeros((1, 3)), single), single)
+        ... )
         0.5
     """
     # rᵢ = mᵢ (yᵢ − ŷᵢ) / σᵢ

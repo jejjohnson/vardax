@@ -39,7 +39,9 @@ class AmortizedConfig(eqx.Module):
 
         An unknown head type is rejected:
 
-        >>> vdx.AmortizedConfig(head_type="bogus")  # doctest: +IGNORE_EXCEPTION_DETAIL
+        >>> vdx.AmortizedConfig(
+        ...     head_type="bogus"
+        ... )  # doctest: +IGNORE_EXCEPTION_DETAIL
         Traceback (most recent call last):
         ...
         ConfigurationError: AmortizedConfig.head_type must be one of ...

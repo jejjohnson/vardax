@@ -12,10 +12,11 @@ from __future__ import annotations
 
 import ast
 import io
-from pathlib import Path
 import tokenize
+from pathlib import Path
 
 import pytest
+
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "vardax"
 if not SRC.is_dir():

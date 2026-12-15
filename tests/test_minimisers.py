@@ -23,6 +23,7 @@ from vardax import (
     WeakFourDVar,
 )
 
+
 # A well-conditioned SPD quadratic J(x) = ½ (x - m)ᵀ A (x - m), minimum m.
 _KEY = jax.random.PRNGKey(0)
 _Q = jnp.linalg.qr(jax.random.normal(_KEY, (5, 5)))[0]

@@ -21,8 +21,8 @@ ruff check --no-fix .
 ty check src/vardax/
 
 # Tests — the unit tier and the tests that read the docs (see "Test tiers")
-make test
-make test-docs
+uv run poe test
+uv run poe test-docs
 ```
 
 Ruff runs on `.` rather than `src/vardax/` because CI does: a lint error in
@@ -30,15 +30,15 @@ Ruff runs on `.` rather than `src/vardax/` because CI does: a lint error in
 local check strict; `pyproject.toml` sets `fix = true`, so a plain
 `ruff check` would silently rewrite files instead of reporting them.
 
-Alternatively, use the Makefile shortcuts:
+Alternatively, use the `poe` tasks:
 
 ```bash
-make uv-format   # ruff format . + ruff check --fix .
-make uv-lint     # ruff format --check . + ruff check --no-fix . + ty check src/vardax
-make test     # the unit tier
-make test-docs      # the tests that read a README, a page or a notebook
-make test-extended  # the slow and integration tests (CI runs them after the merge)
-make test-all       # every tier
+uv run poe format   # ruff format . + ruff check --fix .
+uv run poe lint     # ruff format --check . + ruff check --no-fix . + ty check src/vardax
+uv run poe test     # the unit tier
+uv run poe test-docs      # the tests that read a README, a page or a notebook
+uv run poe test-extended  # the slow and integration tests (CI runs them after the merge)
+uv run poe test-all       # every tier
 ```
 
 All four must be **clean (exit 0)** before any commit is pushed.

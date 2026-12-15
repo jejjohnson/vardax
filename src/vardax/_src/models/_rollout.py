@@ -6,13 +6,13 @@ Every 4D-Var model steps f through this one helper, so that ``checkpoint=`` and
 
 from __future__ import annotations
 
-from collections.abc import Callable
 import inspect
+from collections.abc import Callable
 from typing import Any
 
-from integrix.adjoint import checkpointed_scan
 import jax
 import jax.numpy as jnp
+from integrix.adjoint import checkpointed_scan
 from jaxtyping import Array, Float
 
 from vardax._src.errors import ConfigurationError, UnsupportedInputError

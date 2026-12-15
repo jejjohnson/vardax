@@ -6,6 +6,7 @@ import pytest
 
 import vardax as vdx
 
+
 VALUE_ERRORS = [
     vdx.ConfigurationError,
     vdx.ShapeError,

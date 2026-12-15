@@ -11,8 +11,8 @@ from typing import Any
 
 import equinox as eqx
 import jax.numpy as jnp
-from jaxtyping import Array, Float
 import optax
+from jaxtyping import Array, Float
 
 from vardax._src.errors import MissingInputError
 
@@ -102,7 +102,9 @@ def train_loss_fn(
         A batch without a target is rejected:
 
         >>> unlabelled = vdx.Batch1D(input=ones, mask=ones)
-        >>> vdx.train_loss_fn(model, unlabelled)  # doctest: +IGNORE_EXCEPTION_DETAIL
+        >>> vdx.train_loss_fn(
+        ...     model, unlabelled
+        ... )  # doctest: +IGNORE_EXCEPTION_DETAIL
         Traceback (most recent call last):
         ...
         MissingInputError: train_loss_fn requires batch.target to be set.
@@ -302,7 +304,9 @@ def amortized_nll_loss_fn(
         It is the negative mean of the per-sample log-density:
 
         >>> expected = -jnp.mean(posterior.log_prob(batch.target, batch))
-        >>> bool(jnp.allclose(vdx.amortized_nll_loss_fn(posterior, batch), expected))
+        >>> bool(
+        ...     jnp.allclose(vdx.amortized_nll_loss_fn(posterior, batch), expected)
+        ... )
         True
 
         The true state is required:

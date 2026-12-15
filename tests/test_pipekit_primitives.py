@@ -18,6 +18,7 @@ import pytest
 
 import vardax as vdx
 
+
 N = 4
 PSD = lx.positive_semidefinite_tag
 

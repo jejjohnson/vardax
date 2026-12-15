@@ -13,9 +13,9 @@ import equinox as eqx
 import gaussx_linalg
 import jax
 import jax.numpy as jnp
-from jaxtyping import Array, Float
 import lineax as lx
 import optimistix as optx
+from jaxtyping import Array, Float
 
 from vardax._src._types import Batch1D, PointObsBatch
 from vardax._src.basis.model_error import ModelErrorBasis
@@ -123,7 +123,9 @@ class WeakFourDVar(eqx.Module):
         ...     obs_cov_op=eye,
         ...     model_err_cov_op=eye,
         ... )
-        >>> batch = vardax.Batch1D(input=jnp.ones((1, 1, 3)), mask=jnp.ones((1, 1, 3)))
+        >>> batch = vardax.Batch1D(
+        ...     input=jnp.ones((1, 1, 3)), mask=jnp.ones((1, 1, 3))
+        ... )
         >>> x0_star, eta_star = weak(batch)
         >>> x0_star.shape, eta_star.shape
         ((1, 3), (1, 0, 3))
@@ -149,7 +151,9 @@ class WeakFourDVar(eqx.Module):
         ...     obs_cov_op=eye,
         ...     model_err_cov_op=tiny,
         ... )
-        >>> window = vardax.Batch1D(input=jnp.ones((1, 2, 3)), mask=jnp.ones((1, 2, 3)))
+        >>> window = vardax.Batch1D(
+        ...     input=jnp.ones((1, 2, 3)), mask=jnp.ones((1, 2, 3))
+        ... )
         >>> x0_star, eta_star = weak(window)
         >>> eta_star.shape
         (1, 1, 3)

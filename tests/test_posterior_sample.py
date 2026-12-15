@@ -17,6 +17,7 @@ import pytest
 
 import vardax as vdx
 
+
 N_DRAWS = 10_000
 
 

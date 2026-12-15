@@ -9,8 +9,9 @@ from collections.abc import Callable
 
 import gaussx_linalg
 import jax.numpy as jnp
-from jaxtyping import Array, Bool, Float
 import lineax as lx
+from jaxtyping import Array, Bool, Float
+
 
 _COMPOSITES = (lx.MulLinearOperator, gaussx_linalg.Kronecker, gaussx_linalg.BlockDiag)
 
@@ -111,7 +112,9 @@ def inverse_operator(
         A dense operator goes through the solver:
 
         >>> dense = lx.MatrixLinearOperator(jnp.array([[2.0, 0.0], [0.0, 4.0]]))
-        >>> solved = inverse_operator(dense, lx.Cholesky()).mv(jnp.array([2.0, 8.0]))
+        >>> solved = inverse_operator(dense, lx.Cholesky()).mv(
+        ...     jnp.array([2.0, 8.0])
+        ... )
         >>> bool(jnp.allclose(solved, jnp.array([1.0, 2.0])))
         True
     """
@@ -152,9 +155,13 @@ def guarded_solve(
 
         >>> import jax.numpy as jnp
         >>> import lineax as lx
-        >>> covariance = as_covariance(lx.DiagonalLinearOperator(jnp.array([2.0, 4.0])))
+        >>> covariance = as_covariance(
+        ...     lx.DiagonalLinearOperator(jnp.array([2.0, 4.0]))
+        ... )
         >>> solver = lx.CG(atol=1e-6, rtol=1e-6)
-        >>> solved, usable = guarded_solve(covariance, jnp.array([2.0, 8.0]), solver)
+        >>> solved, usable = guarded_solve(
+        ...     covariance, jnp.array([2.0, 8.0]), solver
+        ... )
         >>> bool(usable), bool(jnp.allclose(solved, jnp.array([1.0, 2.0])))
         (True, True)
 
@@ -206,7 +213,9 @@ def half_weighted_norm(
 
         >>> import jax.numpy as jnp
         >>> import lineax as lx
-        >>> covariance = as_covariance(lx.DiagonalLinearOperator(jnp.array([2.0, 4.0])))
+        >>> covariance = as_covariance(
+        ...     lx.DiagonalLinearOperator(jnp.array([2.0, 4.0]))
+        ... )
         >>> solver = lx.CG(atol=1e-6, rtol=1e-6)
         >>> norm = half_weighted_norm(covariance, jnp.array([2.0, 4.0]), solver)
         >>> bool(jnp.allclose(norm, 3.0))

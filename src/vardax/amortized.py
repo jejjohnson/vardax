@@ -14,6 +14,7 @@ from vardax._src.amortized import (
     ScoreDiffusionHead,
 )
 
+
 __all__ = [
     "AmortizedConfig",
     "AmortizedPosterior",

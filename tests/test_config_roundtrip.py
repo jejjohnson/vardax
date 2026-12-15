@@ -8,6 +8,7 @@ import pytest
 
 import vardax as vdx
 
+
 INSTANCES = [
     vdx.Lorenz63(sigma=10.0, rho=28.0, beta=8.0 / 3.0),
     vdx.Lorenz96(forcing=8.0),

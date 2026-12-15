@@ -18,6 +18,7 @@ import pytest
 
 import vardax as vdx
 
+
 T, SIGMA2 = 6, 2.0
 
 

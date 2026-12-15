@@ -9,12 +9,12 @@ tests verify the gate logic itself.
 
 from __future__ import annotations
 
-from diagnostix.skill import rank_uniformity
 import jax
 import jax.numpy as jnp
 import lineax as lx
 import numpy as np
 import pytest
+from diagnostix.skill import rank_uniformity
 from scipy import stats
 
 from vardax import (
@@ -23,6 +23,7 @@ from vardax import (
     assert_posterior_agreement,
     simulation_based_calibration,
 )
+
 
 # end-to-end: several components (or pipekit / the docs) together
 pytestmark = pytest.mark.integration

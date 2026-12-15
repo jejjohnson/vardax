@@ -11,6 +11,7 @@ import numpy as np
 
 from vardax._src.errors import ConfigurationError
 
+
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
     from matplotlib.figure import Figure

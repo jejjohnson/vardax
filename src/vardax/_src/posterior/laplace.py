@@ -10,12 +10,13 @@ from typing import Any
 
 import equinox as eqx
 import gaussx_infer
-from jaxtyping import Array, Float
 import lineax as lx
+from jaxtyping import Array, Float
 
 from ._bayes_cg import adapter_solvers as _solvers
 from ._precision import gauss_newton_covariance
 from .container import Posterior
+
 
 #: Step cap of the default CG solves; it bounds the Krylov space.
 DEFAULT_MAX_STEPS = 200

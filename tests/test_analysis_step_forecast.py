@@ -26,8 +26,8 @@ import jax
 import jax.numpy as jnp
 import lineax as lx
 import pipekit_cycle as pc
-from pipekit_ops import Lambda
 import pytest
+from pipekit_ops import Lambda
 
 from vardax import (
     LinearObs,
@@ -41,6 +41,7 @@ from vardax import (
     WeakFourDVar,
     linear_basis,
 )
+
 
 N, M = 5, 3  # state and observation sizes
 
