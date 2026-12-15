@@ -267,6 +267,7 @@ def test_adding_without_a_solver_raises(x64):
         model.posterior(batch, add_increment_cov=True)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("cvt", [True, False])
 def test_a_truncated_increment_reports_more_than_a_converged_one(x64, cvt):
     solver = gaussx_infer.BayesCGSolver(max_steps=3, rtol=0.0, atol=0.0)
@@ -283,6 +284,7 @@ def test_a_truncated_increment_reports_more_than_a_converged_one(x64, cvt):
     assert traces["truncated"] > 100.0 * traces["converged"], traces
 
 
+@pytest.mark.slow
 def test_add_increment_cov_adds_it_to_the_covariance(x64):
     model, batch = _incremental_window(n_inner=3, tol=1e-12)
     solver = gaussx_infer.BayesCGSolver(max_steps=3, rtol=0.0, atol=0.0)
@@ -296,6 +298,7 @@ def test_add_increment_cov_adds_it_to_the_covariance(x64):
     assert lx.is_positive_semidefinite(added.cov)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("cvt", [True, False])
 def test_added_increment_cov_reaches_samples_and_exported_variances(x64, cvt):
     model, batch = _incremental_window(n_inner=3, tol=1e-12, cvt=cvt)
@@ -350,6 +353,7 @@ def _exp_model(obs_fn, mode, solver=None, n_outer=2, **obs_kwargs):
     )
 
 
+@pytest.mark.slow
 def test_a_reverse_mode_only_model_reports_the_same_increment_cov(x64):
     obs = _both_modes(jnp.full(3, 0.2)) + 0.1
     window = einx.id("m -> 1 1 m", obs)
@@ -367,6 +371,7 @@ def test_a_reverse_mode_only_model_reports_the_same_increment_cov(x64):
     )
 
 
+@pytest.mark.slow
 def test_the_replay_stops_where_an_early_stopping_solver_did(x64):
     from argminax.solve import GaussNewtonCG
 

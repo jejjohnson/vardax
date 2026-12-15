@@ -238,6 +238,7 @@ class TestAsForwardModel:
         fwd = prior.as_forward_model(dt=0.1, adjoint=dfx.RecursiveCheckpointAdjoint())
         assert isinstance(fwd.adjoint, dfx.RecursiveCheckpointAdjoint)
 
+    @pytest.mark.slow
     def test_incremental_fourdvar_with_the_default_trajectory(self):
         """The documented pairing runs without passing adjoint= (#148)."""
         import lineax as lx

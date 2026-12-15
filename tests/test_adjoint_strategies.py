@@ -67,6 +67,7 @@ class TestKStepAdjoint:
         assert jnp.allclose(m_one(batch_1d), m_k1(batch_1d))
         assert jnp.allclose(_grad_norm(m_one, batch_1d), _grad_norm(m_k1, batch_1d))
 
+    @pytest.mark.slow
     def test_k_equals_n_steps_matches_unrolled_gradient(self, rng, batch_1d):
         """No warmup left to detach: identical to the unrolled default."""
         m_full = _model(rng, batch_1d, optx.RecursiveCheckpointAdjoint(), n_steps=3)
