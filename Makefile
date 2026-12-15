@@ -66,32 +66,32 @@ uv-pre-commit: ## Run all pre-commit hooks
 	@printf "$(GREEN)>>> Pre-commit checks passed.$(RESET)\n"
 
 ##@ Testing
-.PHONY: uv-test
-uv-test: ## Run the unit tier: unmarked tests, no coverage
+.PHONY: test
+test: ## Run the unit tier: unmarked tests, no coverage
 	@printf "$(YELLOW)>>> Running the unit tests...$(RESET)\n"
 	@uv run --script .github/scripts/ci.py run unit
 	@printf "$(GREEN)>>> Passed!$(RESET)\n"
 
-.PHONY: uv-test-docs
-uv-test-docs: ## Run the tests that read a README, a page or a notebook
+.PHONY: test-docs
+test-docs: ## Run the tests that read a README, a page or a notebook
 	@printf "$(YELLOW)>>> Running the docs tests...$(RESET)\n"
 	@uv run --script .github/scripts/ci.py run docs
 	@printf "$(GREEN)>>> Passed!$(RESET)\n"
 
-.PHONY: uv-test-extended
-uv-test-extended: ## Run the slow and integration tests (CI runs them after the merge)
+.PHONY: test-extended
+test-extended: ## Run the slow and integration tests (CI runs them after the merge)
 	@printf "$(YELLOW)>>> Running the extended tests...$(RESET)\n"
 	@uv run --script .github/scripts/ci.py run extended
 	@printf "$(GREEN)>>> Passed!$(RESET)\n"
 
-.PHONY: uv-test-all
-uv-test-all: ## Run every tier, validation included
+.PHONY: test-all
+test-all: ## Run every tier, validation included
 	@printf "$(YELLOW)>>> Running every test...$(RESET)\n"
 	@uv run --script .github/scripts/ci.py run all
 	@printf "$(GREEN)>>> Passed!$(RESET)\n"
 
-.PHONY: uv-test-cov
-uv-test-cov: ## Run pytest with coverage report
+.PHONY: test-cov
+test-cov: ## Run pytest with coverage report
 	@printf "$(YELLOW)>>> Running tests with coverage...$(RESET)\n"
 	@uv run pytest $(TESTS) -v --cov=$(PKGROOT) --cov-report=xml:./coverage.xml
 	@printf "$(GREEN)>>> Tests with coverage complete.$(RESET)\n"

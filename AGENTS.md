@@ -21,8 +21,8 @@ ruff check --no-fix .
 ty check src/vardax/
 
 # Tests — the unit tier and the tests that read the docs (see "Test tiers")
-make uv-test
-make uv-test-docs
+make test
+make test-docs
 ```
 
 Ruff runs on `.` rather than `src/vardax/` because CI does: a lint error in
@@ -35,10 +35,10 @@ Alternatively, use the Makefile shortcuts:
 ```bash
 make uv-format   # ruff format . + ruff check --fix .
 make uv-lint     # ruff format --check . + ruff check --no-fix . + ty check src/vardax
-make uv-test     # the unit tier
-make uv-test-docs      # the tests that read a README, a page or a notebook
-make uv-test-extended  # the slow and integration tests (CI runs them after the merge)
-make uv-test-all       # every tier
+make test     # the unit tier
+make test-docs      # the tests that read a README, a page or a notebook
+make test-extended  # the slow and integration tests (CI runs them after the merge)
+make test-all       # every tier
 ```
 
 All four must be **clean (exit 0)** before any commit is pushed.

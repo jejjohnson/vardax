@@ -332,8 +332,8 @@ scripts/          ← build_docs.py, the two-tool docs build
 make install      # uv sync --all-extras, then the pre-commit hooks
 make uv-format    # ruff format . and ruff check --fix .
 make uv-lint      # ruff format --check ., ruff check --no-fix . and ty check src/vardax
-make uv-test      # the unit tier
-make uv-test-extended  # the slow and integration tiers
+make test      # the unit tier
+make test-extended  # the slow and integration tiers
 make docs         # the MyST site and the MkDocs API reference, tutorials executed
 make docs-serve   # the same without executing the tutorials, at http://127.0.0.1:8000
 ```
