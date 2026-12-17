@@ -76,6 +76,7 @@ project:
             - file: references.md
     - title: Tutorials
       children:
+        - file: notebooks/tutorials.md
         - file: notebooks/index.md
         - file: notebooks/01_model_based_4dvar_L63.ipynb
         - file: notebooks/02_unrolling_vs_fixedpoint_L63.ipynb
