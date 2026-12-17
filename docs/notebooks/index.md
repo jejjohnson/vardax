@@ -1,5 +1,8 @@
 # Tutorials
 
+These notebooks are the first generation.
+[Correct the forecast](tutorials.md) is the plan for the series that replaces them, with filterax and on systems from nature.
+
 End-to-end, runnable walkthroughs of vardax on the Lorenz-63 and
 Lorenz-96 testbeds. Notebooks 01–08 cover state estimation with 4DVar and
 4DVarNet; 09–11 port the parameter-estimation, bilevel-optimisation and
