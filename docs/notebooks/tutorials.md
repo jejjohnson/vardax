@@ -1356,10 +1356,10 @@ Five notebooks carry a ⚒.
 | For | What is missing | Issue |
 | --- | --- | --- |
 | 7.1 | model noise for each member, after the forecast and before the correction | [filterax#253](https://github.com/jejjohnson/filterax/issues/253) |
-| 13.3 | a hybrid prior for a window, and the loop that recentres its ensemble | no issue yet |
-| 16.2 | an instrument bias estimated with the state, in either library | no issue yet |
-| 17.4 | a transport step in place of resampling | no issue yet |
-| 21.2 | sampling from a learned prior, guided by data | no issue yet |
+| 13.3 | a hybrid prior for a window, and the loop that recentres its ensemble | [vardax#349](https://github.com/jejjohnson/vardax/issues/349) |
+| 16.2 | an instrument bias estimated with the state, in either library | [vardax#350](https://github.com/jejjohnson/vardax/issues/350) |
+| 17.4 | a transport step in place of resampling | [filterax#255](https://github.com/jejjohnson/filterax/issues/255) |
+| 21.2 | sampling from a learned prior, guided by data | [vardax#351](https://github.com/jejjohnson/vardax/issues/351) |
 
 Two more notebooks can be written without new code, and would be shorter with it.
 Notebook 13.1 needs a localised ensemble covariance that optimal interpolation and 3DVar can use directly, and 18.3 has to write the ES-MDA step itself.
