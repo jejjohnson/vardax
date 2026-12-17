@@ -274,8 +274,8 @@ The third is about what others did to the data before you got them, and about us
 
 **Key equations**
 - The instrument: $\vect{y} = h(\vect{x}) + \gvect{\varepsilon}$ with $\gvect{\varepsilon} \sim \mathcal{N}(\vect{0}, \gmat{\Sigma}_\varepsilon)$
-- A band: $y_b = \int w_b(\nu) I(\nu; \vect{x}) d\nu$, with a response $w_b$ that integrates to one and the radiance $I$ at wavelength $\nu$
-- The order matters: $\int w_b e^{-\tau} d\nu \ne e^{-\int w_b \tau d\nu}$ for an optical depth $\tau(\nu)$
+- A band: $y_b = \int w_b(\nu) I(\nu; \vect{x}) \mathrm{d}\nu$, with a response $w_b$ that integrates to one and the radiance $I$ at wavelength $\nu$
+- The order matters: $\int w_b e^{-\tau} \mathrm{d}\nu \ne e^{-\int w_b \tau \mathrm{d}\nu}$ for an optical depth $\tau(\nu)$
 - A retrieval: $\vect{y} = \gvect{\mu}_\text{ret} + \mat{A} (\vect{x} - \gvect{\mu}_\text{ret}) + \gvect{\varepsilon}$, with its own prior $\gvect{\mu}_\text{ret}$ and averaging kernel $\mat{A}$
 
 **Derivations.** vardax: [observation model](../02_observation_model.md), [observation operators](../11_observation_operators.md). filterax: [observation model](https://jejjohnson.github.io/filterax/math/observation-model/).
@@ -497,7 +497,8 @@ The third turns the idea round and solves a small problem at every grid point, w
 
 **Derivations.** filterax: [inflation](https://jejjohnson.github.io/filterax/math/inflation/), [localization](https://jejjohnson.github.io/filterax/math/localization/), [LETKF](https://jejjohnson.github.io/filterax/math/letkf/).
 
-**Where it breaks.** @@CH7@@
+**Where it breaks.** On the gyre, 20 members with no localisation ended up almost four times as wrong as the gyre normally varies, while claiming an error of 4% of it.
+With localisation and the same 20 members the error was 19%, and the filter claimed 14%.
 
 | # | Tutorial | Runs on | Key concepts | Status |
 | --- | --- | --- | --- | --- |
@@ -760,9 +761,10 @@ The fourth gets a Gauss–Newton step from an ensemble alone.
 - A Jacobian by regression: $\hat{\mat{H}} = \tilde{\mat{H}}^\top (\tilde{\mat{X}}^\top)^{+}$, with the pseudo-inverse of the members' deviations
 
 **Derivations.** vardax: [OI and BLUE](../04_oi_blue.md), [incremental 4DVar](../08_incremental_4dvar.md). filterax: [localization](https://jejjohnson.github.io/filterax/math/localization/), [smoothers](https://jejjohnson.github.io/filterax/math/smoothers/).
-Neither reference has a chapter on hybrids yet, and [Bannister (2017)](https://centaur.reading.ac.uk/68685/) reviews them.
+Neither reference has a chapter on hybrids yet, and Bannister (2017), number 18 in the [references](../references.md), reviews them.
 
-**Where it breaks.** @@CH13@@
+**Where it breaks.** On the gyre, five members alone had an error of 60% of its normal variation, far worse than a fixed covariance with a single forecast, at 25%.
+Mixed together they reached 19%, as good as 20 members alone, and 20 members in a mixture reached 14%.
 
 | # | Tutorial | Runs on | Key concepts | Status |
 | --- | --- | --- | --- | --- |
