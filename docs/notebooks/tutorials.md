@@ -45,111 +45,156 @@ Throughout, $\vect{x}$ is the state with $D_x$ numbers, $\vect{y}$ holds the $D_
 The forecast has mean $\gvect{\mu}_x$ and covariance $\gmat{\Sigma}_x$, the instrument has error covariance $\gmat{\Sigma}_\varepsilon$ and the model has $\gmat{\Sigma}_\eta$.
 Papers call these $\vect{x}_b$, $\mat{B}$, $\mat{R}$ and $\mat{Q}$, and the [notation page](../notation.md) translates the rest.
 
+(da-levels-roles)=
+## Levels and roles
+
+The whole series is one sentence: **take a forecast and some data, both of them wrong, weigh each by how much you trust it, and check that the answer knows how wrong it still is.**
+Every chapter opens one word of that sentence, and every notebook opens one word of its chapter.
+So each entry in the contents carries a level and a role, and a notebook also says what you call in it.
+
+**The level is how deep you have opened the method.**
+Level 1 runs all of it on one problem, which is what the three applications of Part IX do.
+Level 2 opens one piece, and level 3 opens one piece of that.
+
+**The role is the job a piece does for the entry above it**, named as a part of speech after GeoStack's [role ladder](https://github.com/jejjohnson/geostack/blob/main/plugins/geostack/skills/role-ladder/SKILL.md).
+
+| Role | It answers | Chapters | Example |
+| --- | --- | --- | --- |
+| noun | what is it about? | [1](#da-ch1) to [3](#da-ch3), [18](#da-ch18) to [21](#da-ch21) | what the instrument sees, a prior covariance, a learned model |
+| adjective | what is it like, and what does that allow? | [16](#da-ch16) | biased, full of outliers |
+| verb | what is done? | [4](#da-ch4), [5](#da-ch5), [8](#da-ch8), [9](#da-ch9), [11](#da-ch11), [12](#da-ch12), [14](#da-ch14), [15](#da-ch15) | correct, look back, choose, check |
+| adverb | how, and what could you swap? | [6](#da-ch6), [7](#da-ch7), [10](#da-ch10), [13](#da-ch13), [22](#da-ch22), [23](#da-ch23) | with an ensemble, without an adjoint, in one pass |
+| noun phrase | what holds the answer? | [17](#da-ch17) | a cloud of weighted particles |
+| sentence | what does the whole thing do? | [24](#da-ch24) to [26](#da-ch26) | sea-level maps from satellite tracks |
+
+The adverbs are where the methods live.
+[Chapter 4](#da-ch4) asks one question of a map of eddies and answers it by solving, by minimising and by sampling, and most later chapters swap in one more way of doing the same.
+Part VIII replaces one word at a time with something learned: the model and the prior are nouns, whereas the solver is an adverb.
+
+**What you call is the main object you import, and its rung on the same ladder.**
+The two can differ because a role looks up at the chapter above it, whereas a rung stays with the object wherever it is used.
+[9.3](#da-ch9) is a noun (model error, one more unknown), but what you call is `WeakFourDVar`, a method with its settings inside.
+The filters and the particle methods come from filterax, and a name with a dot belongs to the library in front of it.
+
+| Rung | What it is | Same word as |
+| --- | --- | --- |
+| structure | what the calls act on, such as an observation operator | noun |
+| primitive | one call on it | verb |
+| strategy | settings that say how to compute | adverb |
+| model | an object that holds meaning and state | noun phrase |
+| algorithm | a method over models, as one function | sentence |
+| setup | builds a structure or a model's state once, beside the ladder | none |
+
+A dash means that the notebook needs new code (⚒), is a comparison, or names no object yet.
+Where a row names several objects, the column gives the one that carries the notebook's idea.
+
 (da-contents-tree)=
 ## The contents
 
 The system that each notebook runs on is in square brackets.
 
+The columns on the left are the level, the status, the role and the rung of what you call: ✓ a notebook covers it today, ◐ part of it exists, ○ it is still to be written.
+
 ```text
-Correct the forecast (63)        ★ = core path, ⚒ = needs new code
-├── I · One moment (13): how do you mix a guess with a measurement?
-│   ├── 1  The question
-│   │   ├── ★ 1.1  A forecast, some data, one best guess  [El Niño]
-│   │   ├──   1.2  Small errors grow: chaos, and the simplest fix, nudging  [eddies]
-│   │   └── ★ 1.3  A fair test: twin experiments and the inverse crime  [eddies]
-│   ├── 2  What the instrument sees
-│   │   ├── ★ 2.1  Where it looks: gaps, points, tracks and footprints  [shallow water]
-│   │   ├──   2.2  Which colours it adds up: spectral bands, after the physics  [methane spectrum]
-│   │   └──   2.3  What someone already did to it: averaging kernels, mixing instruments  [methane column]
-│   ├── 3  What you believed before
-│   │   ├── ★ 3.1  One observation, spread out: in space, and to what you can't see  [shallow water]
-│   │   ├──   3.2  How wrong is each? Both errors from forecast-minus-data  [QG]
-│   │   └──   3.3  Errors that come in groups: correlation, scale and thinning  [QG]
-│   └── 4  One answer, three routes, and their limit
-│       ├── ★ 4.1  Solve for it: optimal interpolation  [QG]
-│       ├── ★ 4.2  Minimise for it: 3DVar, and instruments that aren't linear  [QG]
-│       ├── ★ 4.3  Carry it in members: the ensemble update  [QG]
-│       └──   4.4  When a Gaussian is the wrong shape: two answers, and limits  [boxes, plankton]
-├── II · Step by step: the filter (7): what if data keep arriving?
-│   ├── 5  The cycle
-│   │   └── ★ 5.1  Forecast, correct, repeat, checked against the exact Kalman filter  [El Niño]
-│   ├── 6  Move the members
-│   │   ├── ★ 6.1  Perturb the data or take a square root: EnKF, ETKF, ESTKF  [eddies]
-│   │   └──   6.2  One observation at a time: the serial EnSRF  [eddies]
-│   ├── 7  Keep it alive
-│   │   ├── ★ 7.1  Too sure of itself: inflation and model error  ⚒  [eddies]
-│   │   ├── ★ 7.2  Links that aren't there: localisation, and the balance it breaks  [QG, shallow water]
-│   │   └── ★ 7.3  A small problem at every grid point: LETKF  [QG]
-│   └── 8  Look back
-│       └──   8.1  Yesterday, given today: ensemble smoothers, and how far back to go  [eddies]
-├── III · All at once: the window (8): what if you fit the whole trajectory?
-│   ├── 9  One trajectory
-│   │   ├── ★ 9.1  Fit the start: strong-constraint 4DVar, from many starting points  [eddies]
-│   │   ├── ★ 9.2  The gradient through time: adjoints, memory, and how to test one  [eddies, QG]
-│   │   └── ★ 9.3  The model is wrong too: weak-constraint 4DVar  [QG]
-│   ├── 10 Make it affordable
-│   │   ├──   10.1 Easier coordinates: the control-variable transform  [QG]
-│   │   ├── ★ 10.2 Linearise, solve, repeat: incremental 4DVar  [QG]
-│   │   ├──   10.3 Fewer unknowns: reduced bases  [QG]
-│   │   └──   10.4 A field with no grid: neural-field 4DVar  [QG]
-│   └── 11 Window after window
-│       └──   11.1 Cycle it: forwards for a forecast, backwards for a record  [QG, shallow water]
-├── IV · Where they meet (6): which one, or both?
-│   ├── 12 Filter or window
-│   │   └── ★ 12.1 The same window, two ways: when they agree, and what each costs  [El Niño, eddies]
-│   ├── 13 Hybrids: take the best of both
-│   │   ├── ★ 13.1 Mix the covariances: the ensemble's and the fixed one  [QG]
-│   │   ├──   13.2 A window without an adjoint: 4DEnVar  [QG]
-│   │   ├──   13.3 Hybrid 4DVar, and who supplies the ensemble  ⚒  [QG]
-│   │   └──   13.4 Gauss–Newton without an adjoint: the iterative ensemble smoother  [eddies]
-│   └── 14 Choose
-│       └── ★ 14.1 Every method on one problem  [QG]
-├── V · Can you trust it? (6): are the error bars honest?
-│   ├── 15 How sure are you?
-│   │   ├──   15.1 Error bars from a minimum: Laplace, Gauss–Newton, ensembles  [eddies]
-│   │   ├──   15.2 When you know the truth: spread, rank histograms, CRPS  [QG]
-│   │   ├── ★ 15.3 When you don't: innovations, and how likely the data were  [QG]
-│   │   └──   15.4 Which observations helped?  [QG]
-│   └── 16 Bad data
-│       ├──   16.1 Outliers and quality control  [QG]
-│       └──   16.2 An instrument with a bias  ⚒  [QG]
-├── VI · Not Gaussian (6): what if there are two likely answers?
-│   └── 17 Particles
-│       ├──   17.1 Weight, then resample  [boxes]
-│       ├──   17.2 Look before you move: guided and auxiliary filters  [boxes]
-│       ├──   17.3 Too many dimensions: the local particle filter  [QG]
-│       ├──   17.4 Move the particles: transport  ⚒  [boxes]
-│       ├──   17.5 Look back: particle smoothers  [boxes]
-│       └──   17.6 Fit the model too: particle MCMC  [boxes]
-├── VII · The model has unknowns (6): what if the state isn't all you're missing?
-│   ├── 18 Parameters
-│   │   ├──   18.1 Can the data tell? Joint estimation and identifiability  [plankton]
-│   │   ├──   18.2 No gradient: ensemble Kalman inversion, and when to stop  [plankton]
-│   │   ├──   18.3 The family, and ES-MDA: which get the error bars right?  [plankton]
-│   │   └──   18.4 Sample, don't collapse: EKS and tempered SMC  [plankton]
-│   └── 19 Settings
-│       ├──   19.1 Learn the weights in the cost: bilevel  [QG]
-│       └──   19.2 Train through a filter  [eddies]
-├── VIII · Learn the parts (8): which piece should a network replace?
-│   ├── 20 The model
-│   │   ├──   20.1 Missing physics: neural closures  [QG]
-│   │   └──   20.2 A fast stand-in: for the model, or for the instrument  [QG, methane plume]
-│   ├── 21 The prior
-│   │   ├──   21.1 States that look right: autoencoders and latent assimilation  [QG]
-│   │   └──   21.2 A generative prior: diffusion and scores  ⚒  [QG]
-│   ├── 22 The solver
-│   │   ├──   22.1 Unroll it and train it: 4DVarNet  [QG]
-│   │   └──   22.2 Learn only the step: learned descent  [QG]
-│   └── 23 All of it
-│       ├──   23.1 Skip the solver: amortised posteriors  [plankton]
-│       └──   23.2 Test before you trust: gates for anything learned  [QG]
-└── IX · Put it to work (3): does it hold up on a real problem?
-    ├── 24 Ocean
-    │   └──   24.1 Sea-level maps from satellite tracks  [QG, finer grid]
-    ├── 25 Atmosphere
-    │   └──   25.1 One leak, several satellites: a methane rate over time  [methane plume]
-    └── 26 Land
-        └──   26.1 Soil moisture between the rains  [soil bucket]
+L1    sentence                Correct the forecast (63)        ★ = core path, ⚒ = needs new code
+                              ├── I · One moment (13): how do you mix a guess with a measurement?
+L2    noun                    │   ├── 1  The question
+L3  ○ noun phrase             │   │   ├── ★ 1.1  A forecast, some data, one best guess  [El Niño]
+L3  ○ adjective               │   │   ├──   1.2  Small errors grow: chaos, and the simplest fix, nudging  [eddies]
+L3  ○ verb                    │   │   └── ★ 1.3  A fair test: twin experiments and the inverse crime  [eddies]
+L2    noun                    │   ├── 2  What the instrument sees
+L3  ◐ noun         structure  │   │   ├── ★ 2.1  Where it looks: gaps, points, tracks and footprints  [shallow water]
+L3  ○ noun         structure  │   │   ├──   2.2  Which colours it adds up: spectral bands, after the physics  [methane spectrum]
+L3  ◐ noun         structure  │   │   └──   2.3  What someone already did to it: averaging kernels, mixing instruments  [methane column]
+L2    noun                    │   ├── 3  What you believed before
+L3  ○ noun                    │   │   ├── ★ 3.1  One observation, spread out: in space, and to what you can't see  [shallow water]
+L3  ◐ verb         primitive  │   │   ├──   3.2  How wrong is each? Both errors from forecast-minus-data  [QG]
+L3  ○ adjective               │   │   └──   3.3  Errors that come in groups: correlation, scale and thinning  [QG]
+L2    verb                    │   └── 4  One answer, three routes, and their limit
+L3  ○ adverb       model      │       ├── ★ 4.1  Solve for it: optimal interpolation  [QG]
+L3  ○ adverb       model      │       ├── ★ 4.2  Minimise for it: 3DVar, and instruments that aren't linear  [QG]
+L3  ○ adverb       strategy   │       ├── ★ 4.3  Carry it in members: the ensemble update  [QG]
+L3  ○ adjective               │       └──   4.4  When a Gaussian is the wrong shape: two answers, and limits  [boxes, plankton]
+                              ├── II · Step by step: the filter (7): what if data keep arriving?
+L2    verb                    │   ├── 5  The cycle
+L3  ◐ verb         strategy   │   │   └── ★ 5.1  Forecast, correct, repeat, checked against the exact Kalman filter  [El Niño]
+L2    adverb                  │   ├── 6  Move the members
+L3  ○ adverb       strategy   │   │   ├── ★ 6.1  Perturb the data or take a square root: EnKF, ETKF, ESTKF  [eddies]
+L3  ○ adverb       strategy   │   │   └──   6.2  One observation at a time: the serial EnSRF  [eddies]
+L2    adverb                  │   ├── 7  Keep it alive
+L3  ○ adverb       strategy   │   │   ├── ★ 7.1  Too sure of itself: inflation and model error  ⚒  [eddies]
+L3  ○ adverb       primitive  │   │   ├── ★ 7.2  Links that aren't there: localisation, and the balance it breaks  [QG, shallow water]
+L3  ○ adverb       strategy   │   │   └── ★ 7.3  A small problem at every grid point: LETKF  [QG]
+L2    verb                    │   └── 8  Look back
+L3  ○ verb         strategy   │       └──   8.1  Yesterday, given today: ensemble smoothers, and how far back to go  [eddies]
+                              ├── III · All at once: the window (8): what if you fit the whole trajectory?
+L2    verb                    │   ├── 9  One trajectory
+L3  ◐ verb         model      │   │   ├── ★ 9.1  Fit the start: strong-constraint 4DVar, from many starting points  [eddies]
+L3  ◐ adverb       strategy   │   │   ├── ★ 9.2  The gradient through time: adjoints, memory, and how to test one  [eddies, QG]
+L3  ◐ noun         model      │   │   └── ★ 9.3  The model is wrong too: weak-constraint 4DVar  [QG]
+L2    adverb                  │   ├── 10 Make it affordable
+L3  ○ adverb       model      │   │   ├──   10.1 Easier coordinates: the control-variable transform  [QG]
+L3  ○ adverb       model      │   │   ├── ★ 10.2 Linearise, solve, repeat: incremental 4DVar  [QG]
+L3  ○ noun         model      │   │   ├──   10.3 Fewer unknowns: reduced bases  [QG]
+L3  ○ noun         structure  │   │   └──   10.4 A field with no grid: neural-field 4DVar  [QG]
+L2    verb                    │   └── 11 Window after window
+L3  ◐ verb         setup      │       └──   11.1 Cycle it: forwards for a forecast, backwards for a record  [QG, shallow water]
+                              ├── IV · Where they meet (6): which one, or both?
+L2    verb                    │   ├── 12 Filter or window
+L3  ○ verb                    │   │   └── ★ 12.1 The same window, two ways: when they agree, and what each costs  [El Niño, eddies]
+L2    adverb                  │   ├── 13 Hybrids: take the best of both
+L3  ○ noun         model      │   │   ├── ★ 13.1 Mix the covariances: the ensemble's and the fixed one  [QG]
+L3  ○ adverb       model      │   │   ├──   13.2 A window without an adjoint: 4DEnVar  [QG]
+L3  ○ adverb       model      │   │   ├──   13.3 Hybrid 4DVar, and who supplies the ensemble  ⚒  [QG]
+L3  ○ adverb       strategy   │   │   └──   13.4 Gauss–Newton without an adjoint: the iterative ensemble smoother  [eddies]
+L2    verb                    │   └── 14 Choose
+L3  ○ verb                    │       └── ★ 14.1 Every method on one problem  [QG]
+                              ├── V · Can you trust it? (6): are the error bars honest?
+L2    verb                    │   ├── 15 How sure are you?
+L3  ◐ noun phrase  model      │   │   ├──   15.1 Error bars from a minimum: Laplace, Gauss–Newton, ensembles  [eddies]
+L3  ○ verb         primitive  │   │   ├──   15.2 When you know the truth: spread, rank histograms, CRPS  [QG]
+L3  ○ verb         primitive  │   │   ├── ★ 15.3 When you don't: innovations, and how likely the data were  [QG]
+L3  ○ verb         primitive  │   │   └──   15.4 Which observations helped?  [QG]
+L2    adjective               │   └── 16 Bad data
+L3  ○ adjective    structure  │       ├──   16.1 Outliers and quality control  [QG]
+L3  ○ adjective               │       └──   16.2 An instrument with a bias  ⚒  [QG]
+                              ├── VI · Not Gaussian (6): what if there are two likely answers?
+L2    noun phrase             │   └── 17 Particles
+L3  ○ verb         algorithm  │       ├──   17.1 Weight, then resample  [boxes]
+L3  ○ adverb       setup      │       ├──   17.2 Look before you move: guided and auxiliary filters  [boxes]
+L3  ◐ adverb       algorithm  │       ├──   17.3 Too many dimensions: the local particle filter  [QG]
+L3  ○ adverb                  │       ├──   17.4 Move the particles: transport  ⚒  [boxes]
+L3  ○ verb         primitive  │       ├──   17.5 Look back: particle smoothers  [boxes]
+L3  ○ verb         algorithm  │       └──   17.6 Fit the model too: particle MCMC  [boxes]
+                              ├── VII · The model has unknowns (6): what if the state isn't all you're missing?
+L2    noun                    │   ├── 18 Parameters
+L3  ◐ adjective               │   │   ├──   18.1 Can the data tell? Joint estimation and identifiability  [plankton]
+L3  ○ adverb       strategy   │   │   ├──   18.2 No gradient: ensemble Kalman inversion, and when to stop  [plankton]
+L3  ○ adverb       strategy   │   │   ├──   18.3 The family, and ES-MDA: which get the error bars right?  [plankton]
+L3  ◐ adverb       strategy   │   │   └──   18.4 Sample, don't collapse: EKS and tempered SMC  [plankton]
+L2    noun                    │   └── 19 Settings
+L3  ◐ verb         strategy   │       ├──   19.1 Learn the weights in the cost: bilevel  [QG]
+L3  ○ verb         algorithm  │       └──   19.2 Train through a filter  [eddies]
+                              ├── VIII · Learn the parts (8): which piece should a network replace?
+L2    noun                    │   ├── 20 The model
+L3  ◐ noun                    │   │   ├──   20.1 Missing physics: neural closures  [QG]
+L3  ○ noun         model      │   │   └──   20.2 A fast stand-in: for the model, or for the instrument  [QG, methane plume]
+L2    noun                    │   ├── 21 The prior
+L3  ◐ noun         strategy   │   │   ├──   21.1 States that look right: autoencoders and latent assimilation  [QG]
+L3  ○ noun                    │   │   └──   21.2 A generative prior: diffusion and scores  ⚒  [QG]
+L2    adverb                  │   ├── 22 The solver
+L3  ◐ adverb       model      │   │   ├──   22.1 Unroll it and train it: 4DVarNet  [QG]
+L3  ◐ adverb       algorithm  │   │   └──   22.2 Learn only the step: learned descent  [QG]
+L2    adverb                  │   └── 23 All of it
+L3  ◐ adverb       model      │       ├──   23.1 Skip the solver: amortised posteriors  [plankton]
+L3  ○ verb         primitive  │       └──   23.2 Test before you trust: gates for anything learned  [QG]
+                              └── IX · Put it to work (3): does it hold up on a real problem?
+L1    sentence                    ├── 24 Ocean
+L1  ○ sentence                    │   └──   24.1 Sea-level maps from satellite tracks  [QG, finer grid]
+L1    sentence                    ├── 25 Atmosphere
+L1  ○ sentence                    │   └──   25.1 One leak, several satellites: a methane rate over time  [methane plume]
+L1    sentence                    └── 26 Land
+L1  ○ sentence                        └──   26.1 Soil moisture between the rains  [soil bucket]
 ```
 
 (da-systems)=
@@ -212,6 +257,8 @@ It ends with three routes to the same answer, and with a case that none of them 
 (da-ch1)=
 ### 1 · The question
 
+**Level 2 · noun.** The question: a forecast, some data, and what is true.
+
 **ELI5.**
 A lifeboat is adrift at sea.
 You know the currents, so you can work out roughly where it should be by now.
@@ -243,14 +290,16 @@ The third sets the rules for the rest of the series, because testing a method on
 
 **Where it breaks.** With no data, five eddies whose positions were known to 15 km are 60 km off after a month, which is no better than guessing.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 1.1 ★ | A forecast, some data, one best guess | El Niño | Bayes with two numbers, the gain, error bars that shrink | new |
-| 1.2 | Small errors grow: chaos, and the simplest fix, nudging | eddies | doubling time, how far ahead you can see, nudging too little and too much | new |
-| 1.3 ★ | A fair test: twin experiments and the inverse crime | eddies | truth, data and model; the same model twice; making the twin honest | new |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1.1 ★ | A forecast, some data, one best guess | noun phrase | — | El Niño | Bayes with two numbers, the gain, error bars that shrink | new |
+| 1.2 | Small errors grow: chaos, and the simplest fix, nudging | adjective | — | eddies | doubling time, how far ahead you can see, nudging too little and too much | new |
+| 1.3 ★ | A fair test: twin experiments and the inverse crime | verb | — | eddies | truth, data and model; the same model twice; making the twin honest | new |
 
 (da-ch2)=
 ### 2 · What the instrument sees
+
+**Level 2 · noun.** What the instrument sees, as an operator on the model's state.
 
 **ELI5.**
 The plane doesn't see the lifeboat itself.
@@ -282,14 +331,16 @@ The third is about what others did to the data before you got them, and about us
 
 **Where it breaks.** In a made-up methane band with 60 lines, averaging the absorption before the physics turns a true enhancement of 20% into 6.8%.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 2.1 ★ | Where it looks: gaps, points, tracks and footprints | shallow water | masks, interpolation, footprints, the gradient test | rework, [observation operators](15_observation_operators.ipynb) |
-| 2.2 | Which colours it adds up: spectral bands, after the physics | methane spectrum | response functions, saturated lines, averaging too early | new, on `CallableObs`, [radtrax](https://jejjohnson.github.io/radtrax/), [radiomax](https://jejjohnson.github.io/radiomax/) |
-| 2.3 | What someone already did to it: averaging kernels, mixing instruments | methane column | the retrieval's own prior, what skipping the kernel costs, two sensors at once | rework, [observation operators](15_observation_operators.ipynb), on `AveragingKernel`, `MultiInstrumentFusion` |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2.1 ★ | Where it looks: gaps, points, tracks and footprints | noun | `InterpObs` (structure) | shallow water | masks, interpolation, footprints, the gradient test | rework, [observation operators](15_observation_operators.ipynb) |
+| 2.2 | Which colours it adds up: spectral bands, after the physics | noun | `CallableObs` (structure) | methane spectrum | response functions, saturated lines, averaging too early | new, on `CallableObs`, [radtrax](https://jejjohnson.github.io/radtrax/), [radiomax](https://jejjohnson.github.io/radiomax/) |
+| 2.3 | What someone already did to it: averaging kernels, mixing instruments | noun | `AveragingKernel` (structure) | methane column | the retrieval's own prior, what skipping the kernel costs, two sensors at once | rework, [observation operators](15_observation_operators.ipynb), on `AveragingKernel`, `MultiInstrumentFusion` |
 
 (da-ch3)=
 ### 3 · What you believed before
+
+**Level 2 · noun.** What you believed before, as a covariance.
 
 **ELI5.**
 One plane reports that the lifeboat is further north than you thought.
@@ -323,17 +374,19 @@ The third deals with observation errors that come in groups, as they do along a 
 **Where it breaks.** Correct only the height of an eddy in shallow water and a third of it is gone in four days, carried off by gravity waves.
 Correct height and currents together and it loses 3%.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 3.1 ★ | One observation, spread out: in space, and to what you can't see | shallow water | length scales, balance, gravity waves from a bad correction | new |
-| 3.2 | How wrong is each? Both errors from forecast-minus-data | QG | innovations, Desroziers' estimates, likelihood | rework, [cycled assimilation](16_cycled_assimilation_L63.ipynb), on `desroziers_R_estimate` |
-| 3.3 | Errors that come in groups: correlation, scale and thinning | QG | correlated errors, what the grid can't see, thin, inflate or model | new |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 3.1 ★ | One observation, spread out: in space, and to what you can't see | noun | — | shallow water | length scales, balance, gravity waves from a bad correction | new |
+| 3.2 | How wrong is each? Both errors from forecast-minus-data | verb | `desroziers_R_estimate` (primitive) | QG | innovations, Desroziers' estimates, likelihood | rework, [cycled assimilation](16_cycled_assimilation_L63.ipynb), on `desroziers_R_estimate` |
+| 3.3 | Errors that come in groups: correlation, scale and thinning | adjective | — | QG | correlated errors, what the grid can't see, thin, inflate or model | new |
 
 **Note on 3.3.** On a line of 60 points whose observation errors were correlated over three grid steps, ignoring the correlation claimed an error of 0.22 where the real one was 0.46.
 Using the right covariance gave 0.42, and said so.
 
 (da-ch4)=
 ### 4 · One answer, three routes, and their limit
+
+**Level 2 · verb.** Find the answer at one moment.
 
 **ELI5.**
 Three people have to place the next search area.
@@ -367,12 +420,12 @@ The last notebook leaves the Gaussian world, with an ocean that has two steady s
 **Where it breaks.** In the two-box ocean, a temperature between the two states leaves 12% of the probability in the gap between them.
 The ensemble update puts 40% of its members there, even with 20,000 of them.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 4.1 ★ | Solve for it: optimal interpolation | QG | the gain, operators instead of matrices, the analysis error | new, on `OptimalInterpolation` |
-| 4.2 ★ | Minimise for it: 3DVar, and instruments that aren't linear | QG | the cost, its gradient, agreement with 4.1, a nonlinear instrument | new, on `ThreeDVar` |
-| 4.3 ★ | Carry it in members: the ensemble update | QG | anomalies, sampling noise, agreement as the ensemble grows | new, on `ETKF`, `StochasticEnKF` |
-| 4.4 | When a Gaussian is the wrong shape: two answers, and limits | boxes, plankton | two peaks, a mean nobody believes, logs and negative plankton | new |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 4.1 ★ | Solve for it: optimal interpolation | adverb | `OptimalInterpolation` (model) | QG | the gain, operators instead of matrices, the analysis error | new, on `OptimalInterpolation` |
+| 4.2 ★ | Minimise for it: 3DVar, and instruments that aren't linear | adverb | `ThreeDVar` (model) | QG | the cost, its gradient, agreement with 4.1, a nonlinear instrument | new, on `ThreeDVar` |
+| 4.3 ★ | Carry it in members: the ensemble update | adverb | `ETKF` (strategy) | QG | anomalies, sampling noise, agreement as the ensemble grows | new, on `ETKF`, `StochasticEnKF` |
+| 4.4 | When a Gaussian is the wrong shape: two answers, and limits | adjective | — | boxes, plankton | two peaks, a mean nobody believes, logs and negative plankton | new |
 
 (da-part-2)=
 ## Part II · Step by step: the filter
@@ -395,6 +448,8 @@ Most of this part is about the trouble that causes and the three cures, and it e
 
 (da-ch5)=
 ### 5 · The cycle
+
+**Level 2 · verb.** Forecast, correct, repeat.
 
 **ELI5.**
 The search goes on for days.
@@ -425,12 +480,14 @@ The notebook also looks at the first health checks, since a filter that has stop
 **Where it breaks.** Tell the filter that the model is perfect when it isn't, and after a while it ignores the data.
 In the trial its error was 4.1 and it claimed 0.009, while the honest filter had 0.20 and claimed 0.20.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 5.1 ★ | Forecast, correct, repeat, checked against the exact Kalman filter | El Niño | the cycle, where the spread settles, ensemble against exact, a filter that stops listening | rework, [ensemble filtering](https://jejjohnson.github.io/sesmax/data-assimilation-etkf/) in sesmax, on `SquareRootKF`, `ETKF` |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 5.1 ★ | Forecast, correct, repeat, checked against the exact Kalman filter | verb | `SquareRootKF` (strategy) | El Niño | the cycle, where the spread settles, ensemble against exact, a filter that stops listening | rework, [ensemble filtering](https://jejjohnson.github.io/sesmax/data-assimilation-etkf/) in sesmax, on `SquareRootKF`, `ETKF` |
 
 (da-ch6)=
 ### 6 · Move the members
+
+**Level 2 · adverb.** By moving the members, one way or another.
 
 **ELI5.**
 You have twenty sailors, and each has a mark on the chart.
@@ -461,13 +518,15 @@ The second takes the observations one at a time, which turns every update into a
 **Where it breaks.** With ten members and their centres seen daily, perturbed observations lost the eddies in 16 of 60 runs, and the square root in none.
 With six members both lost most of them.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 6.1 ★ | Perturb the data or take a square root: EnKF, ETKF, ESTKF | eddies | extra sampling noise, the symmetric root, small ensembles | new, on `StochasticEnKF`, `ETKF`, `ESTKF` |
-| 6.2 | One observation at a time: the serial EnSRF | eddies | scalar updates, order, whitening correlated errors | new, on `EnSRF_Serial` |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 6.1 ★ | Perturb the data or take a square root: EnKF, ETKF, ESTKF | adverb | `StochasticEnKF` (strategy) | eddies | extra sampling noise, the symmetric root, small ensembles | new, on `StochasticEnKF`, `ETKF`, `ESTKF` |
+| 6.2 | One observation at a time: the serial EnSRF | adverb | `EnSRF_Serial` (strategy) | eddies | scalar updates, order, whitening correlated errors | new, on `EnSRF_Serial` |
 
 (da-ch7)=
 ### 7 · Keep it alive
+
+**Level 2 · adverb.** With a filter that keeps listening.
 
 **ELI5.**
 After a week, your twenty sailors all agree, because they've heard the same news and listened to each other.
@@ -500,14 +559,16 @@ The third turns the idea round and solves a small problem at every grid point, w
 **Where it breaks.** On the gyre, 20 members with no localisation ended up almost four times as wrong as the gyre normally varies, while claiming an error of 4% of it.
 With localisation and the same 20 members the error was 19%, and the filter claimed 14%.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 7.1 ★ ⚒ | Too sure of itself: inflation and model error | eddies | spread against error, multiplicative, relaxation, adaptive, real model noise | new, on `MultiplicativeInflator`, `RTPS`, `inflate_adaptive` |
-| 7.2 ★ | Links that aren't there: localisation, and the balance it breaks | QG, shallow water | sampling noise on a map, tapers, radius, what to localise | new, on `gaspari_cohn`, `localize` |
-| 7.3 ★ | A small problem at every grid point: LETKF | QG | local analyses, few members, smooth joins | new, on `LETKF` |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 7.1 ★ ⚒ | Too sure of itself: inflation and model error | adverb | `MultiplicativeInflator` (strategy) | eddies | spread against error, multiplicative, relaxation, adaptive, real model noise | new, on `MultiplicativeInflator`, `RTPS`, `inflate_adaptive` |
+| 7.2 ★ | Links that aren't there: localisation, and the balance it breaks | adverb | `localize` (primitive) | QG, shallow water | sampling noise on a map, tapers, radius, what to localise | new, on `gaspari_cohn`, `localize` |
+| 7.3 ★ | A small problem at every grid point: LETKF | adverb | `LETKF` (strategy) | QG | local analyses, few members, smooth joins | new, on `LETKF` |
 
 (da-ch8)=
 ### 8 · Look back
+
+**Level 2 · verb.** Look back, and correct yesterday.
 
 **ELI5.**
 On the fifth day the lifeboat is found.
@@ -536,9 +597,9 @@ The notebook does this for the eddies and finds how far back it pays to go.
 **Where it breaks.** With eight members, looking back five days cut the error on the eddies from 12.0 to 11.0 km.
 Looking back over the whole record gave 12.1 km, so the smoother undid its own gain.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 8.1 | Yesterday, given today: ensemble smoothers, and how far back to go | eddies | reused weights, lag, false links through time, the exact smoother | new, on `EnKS`, `FixedLagSmoother`, `EnsembleRTS` |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 8.1 | Yesterday, given today: ensemble smoothers, and how far back to go | verb | `EnKS` (strategy) | eddies | reused weights, lag, false links through time, the exact smoother | new, on `EnKS`, `FixedLagSmoother`, `EnsembleRTS` |
 
 (da-part-3)=
 ## Part III · All at once: the window
@@ -562,6 +623,8 @@ The rest of the part makes the search affordable, then runs one window after ano
 
 (da-ch9)=
 ### 9 · One trajectory
+
+**Level 2 · verb.** Fit one trajectory to a whole window.
 
 **ELI5.**
 The lifeboat has been found, and the inquiry wants to know where the ship went down.
@@ -595,14 +658,16 @@ The third stops pretending that the model is perfect, and lets it be nudged alon
 **Where it breaks.** From a first guess that was 30 km out, a single start found the right trajectory in 19 of 40 five-day windows, and in none of the 15-day ones.
 Ten starts found 30 and 9.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 9.1 ★ | Fit the start: strong-constraint 4DVar, from many starting points | eddies | the cost along a window, wrong minima, many starts, growing the window | rework, [model-based 4DVar](01_model_based_4dvar_L63.ipynb), on `StrongFourDVar` |
-| 9.2 ★ | The gradient through time: adjoints, memory, and how to test one | eddies, QG | reverse mode by hand, checkpoints, two tests, how far back a gradient means anything | rework, [gradient horizon](https://jejjohnson.github.io/sesmax/window-horizon-table/) in sesmax, on `RecursiveCheckpointAdjoint` |
-| 9.3 ★ | The model is wrong too: weak-constraint 4DVar | QG | model error as an unknown, the dial between model and data, bias in the model | rework, [weak-constraint 4DVar](12_weak_constraint_4dvar_L63.ipynb), on `WeakFourDVar` |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 9.1 ★ | Fit the start: strong-constraint 4DVar, from many starting points | verb | `StrongFourDVar` (model) | eddies | the cost along a window, wrong minima, many starts, growing the window | rework, [model-based 4DVar](01_model_based_4dvar_L63.ipynb), on `StrongFourDVar` |
+| 9.2 ★ | The gradient through time: adjoints, memory, and how to test one | adverb | `RecursiveCheckpointAdjoint` (strategy) | eddies, QG | reverse mode by hand, checkpoints, two tests, how far back a gradient means anything | rework, [gradient horizon](https://jejjohnson.github.io/sesmax/window-horizon-table/) in sesmax, on `RecursiveCheckpointAdjoint` |
+| 9.3 ★ | The model is wrong too: weak-constraint 4DVar | noun | `WeakFourDVar` (model) | QG | model error as an unknown, the dial between model and data, bias in the model | rework, [weak-constraint 4DVar](12_weak_constraint_4dvar_L63.ipynb), on `WeakFourDVar` |
 
 (da-ch10)=
 ### 10 · Make it affordable
+
+**Level 2 · adverb.** With fewer runs of the model.
 
 **ELI5.**
 Trying a new start means sailing the whole week again, and you can't afford many tries.
@@ -637,15 +702,17 @@ The third keeps a handful of patterns, and the fourth replaces the grid by a net
 **Where it breaks.** With a smooth prior on a 48 × 48 map and 200 observations, conjugate gradients had not converged after 20,000 steps in the original coordinates.
 After the change of coordinates they needed 106.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 10.1 | Easier coordinates: the control-variable transform | QG | whitening the prior, the condition number, steps before and after | new, on `IncrementalFourDVar` |
-| 10.2 ★ | Linearise, solve, repeat: incremental 4DVar | QG | inner and outer loops, a coarse inner model, when it fails | new, on `IncrementalFourDVar` |
-| 10.3 | Fewer unknowns: reduced bases | QG | patterns from a long run, waves, wavelets, what falls outside | new, on `ReducedBasisFourDVar`, `eof_basis` |
-| 10.4 | A field with no grid: neural-field 4DVar | QG | coordinates in, state out; the equation as a penalty; point data | new, on `NeuralFieldParameterization`, [#88](https://github.com/jejjohnson/vardax/issues/88) |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 10.1 | Easier coordinates: the control-variable transform | adverb | `IncrementalFourDVar` (model) | QG | whitening the prior, the condition number, steps before and after | new, on `IncrementalFourDVar` |
+| 10.2 ★ | Linearise, solve, repeat: incremental 4DVar | adverb | `IncrementalFourDVar` (model) | QG | inner and outer loops, a coarse inner model, when it fails | new, on `IncrementalFourDVar` |
+| 10.3 | Fewer unknowns: reduced bases | noun | `ReducedBasisFourDVar` (model) | QG | patterns from a long run, waves, wavelets, what falls outside | new, on `ReducedBasisFourDVar`, `eof_basis` |
+| 10.4 | A field with no grid: neural-field 4DVar | noun | `NeuralFieldParameterization` (structure) | QG | coordinates in, state out; the equation as a penalty; point data | new, on `NeuralFieldParameterization`, [#88](https://github.com/jejjohnson/vardax/issues/88) |
 
 (da-ch11)=
 ### 11 · Window after window
+
+**Level 2 · verb.** Go from one window to the next.
 
 **ELI5.**
 One week is solved, and the next one begins.
@@ -674,9 +741,9 @@ A correction that the model doesn't like sends out waves, and they can be mistak
 **Where it breaks.** Still to be measured.
 The suspect is the one from [chapter 3](#da-ch3): a correction out of balance loses a third of itself in waves.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 11.1 | Cycle it: forwards for a forecast, backwards for a record | QG, shallow water | overlap, the covariance between windows, the shock at the start | rework, [cycled assimilation](16_cycled_assimilation_L63.ipynb), on `VarDACycle`, `VarSmootherCycle` |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 11.1 | Cycle it: forwards for a forecast, backwards for a record | verb | `VarDACycle` (setup) | QG, shallow water | overlap, the covariance between windows, the shock at the start | rework, [cycled assimilation](16_cycled_assimilation_L63.ipynb), on `VarDACycle`, `VarSmootherCycle` |
 
 (da-part-4)=
 ## Part IV · Where they meet
@@ -698,6 +765,8 @@ It closes with one problem and every method, under one budget.
 
 (da-ch12)=
 ### 12 · Filter or window
+
+**Level 2 · verb.** Compare the filter with the window.
 
 **ELI5.**
 Two teams searched for the same lifeboat.
@@ -726,12 +795,14 @@ On the eddies they part, and the notebook explains each gap by the approximation
 **Where it breaks.** From the same 30 km of doubt, a filter with 20 tuned members kept the eddies in all 60 runs.
 A 15-day window from one start found them in none of 40.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 12.1 ★ | The same window, two ways: when they agree, and what each costs | El Niño, eddies | one prior and one data set, agreement, two different ways to fail, cost | new |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 12.1 ★ | The same window, two ways: when they agree, and what each costs | verb | — | El Niño, eddies | one prior and one data set, agreement, two different ways to fail, cost | new |
 
 (da-ch13)=
 ### 13 · Hybrids: take the best of both
+
+**Level 2 · adverb.** By mixing the two families.
 
 **ELI5.**
 The old hand at the coastguard knows how boats usually drift in these waters.
@@ -766,15 +837,17 @@ Neither reference has a chapter on hybrids yet, and Bannister (2017), number 18 
 **Where it breaks.** On the gyre, five members alone had an error of 60% of its normal variation, far worse than a fixed covariance with a single forecast, at 25%.
 Mixed together they reached 19%, as good as 20 members alone, and 20 members in a mixture reached 14%.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 13.1 ★ | Mix the covariances: the ensemble's and the fixed one | QG | old knowledge and today's, the weight, small ensembles | new, on `OptimalInterpolation`, `ThreeDVar` |
-| 13.2 | A window without an adjoint: 4DEnVar | QG | weights on members, localising in time, what is lost | new, on `OptimalInterpolation` |
-| 13.3 ⚒ | Hybrid 4DVar, and who supplies the ensemble | QG | the mixture inside a window, two systems side by side, recentring | new, on `IncrementalFourDVar`, `LETKF` |
-| 13.4 | Gauss–Newton without an adjoint: the iterative ensemble smoother | eddies | regression in place of a Jacobian, repeated steps, long windows | new, on `IES` |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 13.1 ★ | Mix the covariances: the ensemble's and the fixed one | noun | `OptimalInterpolation` (model) | QG | old knowledge and today's, the weight, small ensembles | new, on `OptimalInterpolation`, `ThreeDVar` |
+| 13.2 | A window without an adjoint: 4DEnVar | adverb | `OptimalInterpolation` (model) | QG | weights on members, localising in time, what is lost | new, on `OptimalInterpolation` |
+| 13.3 ⚒ | Hybrid 4DVar, and who supplies the ensemble | adverb | `IncrementalFourDVar` (model) | QG | the mixture inside a window, two systems side by side, recentring | new, on `IncrementalFourDVar`, `LETKF` |
+| 13.4 | Gauss–Newton without an adjoint: the iterative ensemble smoother | adverb | `IES` (strategy) | eddies | regression in place of a Jacobian, repeated steps, long windows | new, on `IES` |
 
 (da-ch14)=
 ### 14 · Choose
+
+**Level 2 · verb.** Choose a method, on one budget.
 
 **ELI5.**
 The coastguard has money for one system.
@@ -797,9 +870,9 @@ The result is a table, and a short guide to which method fits which problem.
 
 **Where it breaks.** Still to be measured, and the notebook's table will be the answer.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 14.1 ★ | Every method on one problem | QG | one budget, tuning and test years, error, spread and cost | new |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 14.1 ★ | Every method on one problem | verb | — | QG | one budget, tuning and test years, error, spread and cost | new |
 
 (da-part-5)=
 ## Part V · Can you trust it?
@@ -821,6 +894,8 @@ It ends with data that lie.
 
 (da-ch15)=
 ### 15 · How sure are you?
+
+**Level 2 · verb.** Check the error bars.
 
 **ELI5.**
 The forecaster says there is an 80% chance that the boat is inside the circle.
@@ -854,15 +929,17 @@ The fourth asks how much each observation moved the analysis.
 **Where it breaks.** A 15-day window from one start landed in a wrong minimum every time.
 Its curvature claimed an error of 2 km, and the eddies were 20 km away.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 15.1 | Error bars from a minimum: Laplace, Gauss–Newton, ensembles | eddies | curvature, what it can't see, error bars along the window | rework, [posterior uncertainty](14_posterior_uncertainty_L63.ipynb), on `LaplaceCovariance`, `GaussNewtonHessian` |
-| 15.2 | When you know the truth: spread, rank histograms, CRPS | QG | spread against error, ranks, one score for both | new, on `rank_histogram`, `crps_ensemble` |
-| 15.3 ★ | When you don't: innovations, and how likely the data were | QG | the innovation test, likelihood, comparing models and settings | new, on `innovation_statistics`, `log_likelihood` |
-| 15.4 | Which observations helped? | QG | information per observation, leaving a group out, where to look next | new, on `dfs_from_gain` |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 15.1 | Error bars from a minimum: Laplace, Gauss–Newton, ensembles | noun phrase | `LaplaceCovariance` (model) | eddies | curvature, what it can't see, error bars along the window | rework, [posterior uncertainty](14_posterior_uncertainty_L63.ipynb), on `LaplaceCovariance`, `GaussNewtonHessian` |
+| 15.2 | When you know the truth: spread, rank histograms, CRPS | verb | `crps_ensemble` (primitive) | QG | spread against error, ranks, one score for both | new, on `rank_histogram`, `crps_ensemble` |
+| 15.3 ★ | When you don't: innovations, and how likely the data were | verb | `innovation_statistics` (primitive) | QG | the innovation test, likelihood, comparing models and settings | new, on `innovation_statistics`, `log_likelihood` |
+| 15.4 | Which observations helped? | verb | `dfs_from_gain` (primitive) | QG | information per observation, leaving a group out, where to look next | new, on `dfs_from_gain` |
 
 (da-ch16)=
 ### 16 · Bad data
+
+**Level 2 · adjective.** Wrong or biased: data that shouldn't be trusted as they are.
 
 **ELI5.**
 One report puts the lifeboat on a mountain, and you throw it out.
@@ -894,10 +971,10 @@ The second deals with an error that never averages out, and estimates it along w
 A check at four standard deviations removed the jump.
 It also threw away good data whenever the filter was lost, and over clean runs the number of lost filters rose from 3 to 9 out of 60.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 16.1 | Outliers and quality control | QG | the background check, robust errors, a check that rejects the truth | new, on `normalized_innovation`, `StudentTObs` |
-| 16.2 ⚒ | An instrument with a bias | QG | a bias in the state, anchors, telling it from model error | new |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 16.1 | Outliers and quality control | adjective | `StudentTObs` (structure) | QG | the background check, robust errors, a check that rejects the truth | new, on `normalized_innovation`, `StudentTObs` |
+| 16.2 ⚒ | An instrument with a bias | adjective | — | QG | a bias in the state, anchors, telling it from model error | new |
 
 (da-part-6)=
 ## Part VI · Not Gaussian
@@ -919,6 +996,8 @@ It works beautifully for a few variables and fails suddenly for many, and the si
 
 (da-ch17)=
 ### 17 · Particles
+
+**Level 2 · noun phrase.** An answer of any shape, held by weighted particles.
 
 **ELI5.**
 The current splits at an island, and the lifeboat went one way or the other.
@@ -955,14 +1034,14 @@ The last two look back in time and estimate the model's parameters, with nothing
 For one two-box ocean, 530 of them still count.
 For five independent ones it is 14, for ten it is 2, and for twenty a single particle holds nearly all the weight.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 17.1 | Weight, then resample | boxes | weights, the effective number, when to resample, two peaks kept | new, on `particle_filter`, `bootstrap` |
-| 17.2 | Look before you move: guided and auxiliary filters | boxes | proposals that see the data, an ensemble filter as a proposal | new, on `guided`, `auxiliary`, `EnKFProposal` |
-| 17.3 | Too many dimensions: the local particle filter | QG | collapse on a map, local weights, joining the pieces | rework, [localised SMC](https://jejjohnson.github.io/filterax/notebooks/smc-lorenz96-localized/) in filterax, on `localized_particle_filter` |
-| 17.4 ⚒ | Move the particles: transport | boxes | optimal transport in place of resampling, what it keeps and what it costs | new |
-| 17.5 | Look back: particle smoothers | boxes | ancestors that run out, backward sampling, when did it switch off? | new, on `genealogy`, `backward_sample` |
-| 17.6 | Fit the model too: particle MCMC | boxes | a noisy likelihood that is still exact, tuning, Gibbs | new, on `pmmh`, `particle_gibbs` |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 17.1 | Weight, then resample | verb | `particle_filter` (algorithm) | boxes | weights, the effective number, when to resample, two peaks kept | new, on `particle_filter`, `bootstrap` |
+| 17.2 | Look before you move: guided and auxiliary filters | adverb | `guided` (setup) | boxes | proposals that see the data, an ensemble filter as a proposal | new, on `guided`, `auxiliary`, `EnKFProposal` |
+| 17.3 | Too many dimensions: the local particle filter | adverb | `localized_particle_filter` (algorithm) | QG | collapse on a map, local weights, joining the pieces | rework, [localised SMC](https://jejjohnson.github.io/filterax/notebooks/smc-lorenz96-localized/) in filterax, on `localized_particle_filter` |
+| 17.4 ⚒ | Move the particles: transport | adverb | — | boxes | optimal transport in place of resampling, what it keeps and what it costs | new |
+| 17.5 | Look back: particle smoothers | verb | `backward_sample` (primitive) | boxes | ancestors that run out, backward sampling, when did it switch off? | new, on `genealogy`, `backward_sample` |
+| 17.6 | Fit the model too: particle MCMC | verb | `pmmh` (algorithm) | boxes | a noisy likelihood that is still exact, tuning, Gibbs | new, on `pmmh`, `particle_gibbs` |
 
 (da-part-7)=
 ## Part VII · The model has unknowns
@@ -984,6 +1063,8 @@ It starts by asking whether the data can tell at all, goes through the methods t
 
 (da-ch18)=
 ### 18 · Parameters
+
+**Level 2 · noun.** The unknown numbers inside the model.
 
 **ELI5.**
 You don't know how much the wind pushes the lifeboat, because you don't know how high it sits in the water.
@@ -1016,18 +1097,20 @@ The plainest method finds the best values and loses the error bars, so the last 
 **Where it breaks.** From two years of chlorophyll with 10% errors, the plankton's growth rate came out as uncertain by 89% and its half-saturation by more than 900%.
 Measuring the nutrient as well fixed the grazers' loss rate, from 92% to 10%, and hardly helped those two, because raising one hides a rise in the other.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 18.1 | Can the data tell? Joint estimation and identifiability | plankton | sensitivities, combinations that hide, which measurement to add | rework, [parameter estimation](09_param_estimation_L63.ipynb) |
-| 18.2 | No gradient: ensemble Kalman inversion, and when to stop | plankton | derivative-free steps, staying in the ensemble's span, fitting the noise | new, on `EKI`, `TEKI`, `DataMisfitController` |
-| 18.3 | The family, and ES-MDA: which get the error bars right? | plankton | inversion, sigma points, fresh noise on the data, spread against the exact one | new, on `EKI`, `UKI`, `ETKI` |
-| 18.4 | Sample, don't collapse: EKS and tempered SMC | plankton | a sampler with no gradient, tempering, weights that stay alive | rework, [tempered SMC against EKI](https://jejjohnson.github.io/filterax/notebooks/smc-tempered-vs-eki/) in filterax, on `EKS`, `TemperedSMC` |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 18.1 | Can the data tell? Joint estimation and identifiability | adjective | — | plankton | sensitivities, combinations that hide, which measurement to add | rework, [parameter estimation](09_param_estimation_L63.ipynb) |
+| 18.2 | No gradient: ensemble Kalman inversion, and when to stop | adverb | `EKI` (strategy) | plankton | derivative-free steps, staying in the ensemble's span, fitting the noise | new, on `EKI`, `TEKI`, `DataMisfitController` |
+| 18.3 | The family, and ES-MDA: which get the error bars right? | adverb | `UKI` (strategy) | plankton | inversion, sigma points, fresh noise on the data, spread against the exact one | new, on `EKI`, `UKI`, `ETKI` |
+| 18.4 | Sample, don't collapse: EKS and tempered SMC | adverb | `EKS` (strategy) | plankton | a sampler with no gradient, tempering, weights that stay alive | rework, [tempered SMC against EKI](https://jejjohnson.github.io/filterax/notebooks/smc-tempered-vs-eki/) in filterax, on `EKS`, `TemperedSMC` |
 
 **Note on 18.3.** On a small linear problem with a known answer, ES-MDA returned the right spread with 1, 4 and 16 steps.
 Plain inversion returned between 0.2 and 0.7 of it.
 
 (da-ch19)=
 ### 19 · Settings
+
+**Level 2 · noun.** The settings of the method itself.
 
 **ELI5.**
 How much should you trust the planes, and how much the currents?
@@ -1057,10 +1140,10 @@ The second takes the gradient through a filter, and finds where it stops meaning
 **Where it breaks.** A filter that stayed within 3 km of the eddies for 60 days had a gradient of about $10^{11}$ from its first day to its last.
 A real push of 100 m at the start moved the end by only 4 km, so the gradient was exact and useless.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 19.1 | Learn the weights in the cost: bilevel | QG | the inner and outer problem, implicit gradients, training and test data | rework, [bilevel optimisation](10_bilevel_opt_L63.ipynb), on `ImplicitAdjoint` |
-| 19.2 | Train through a filter | eddies | likelihood as a loss, gradients that explode, cutting them short | new, on `differentiable_assimilate`, `TruncatedAdjoint` |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 19.1 | Learn the weights in the cost: bilevel | verb | `ImplicitAdjoint` (strategy) | QG | the inner and outer problem, implicit gradients, training and test data | rework, [bilevel optimisation](10_bilevel_opt_L63.ipynb), on `ImplicitAdjoint` |
+| 19.2 | Train through a filter | verb | `differentiable_assimilate` (algorithm) | eddies | likelihood as a loss, gradients that explode, cutting them short | new, on `differentiable_assimilate`, `TruncatedAdjoint` |
 
 (da-part-8)=
 ## Part VIII · Learn the parts
@@ -1082,6 +1165,8 @@ It ends with a network that replaces the lot, and with the tests that everything
 
 (da-ch20)=
 ### 20 · The model
+
+**Level 2 · noun.** The model, with a learned part.
 
 **ELI5.**
 Your chart of the currents leaves out the small eddies, because there was no room to draw them.
@@ -1112,13 +1197,15 @@ An assimilation uses the slope of the model as well as its value.
 **Where it breaks.** Still to be measured on the gyre.
 The reference's [six-step chapter](../14_six_step_cycle.md) gives a warning: a stand-in with one constant off by 2% has a forward error of only 0.0007, so the value test barely notices it.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 20.1 | Missing physics: neural closures | QG | what a coarse grid drops, offline and online training, long-run stability | rework, [neural closures](13_neural_closure_L96.ipynb) |
-| 20.2 | A fast stand-in: for the model, or for the instrument | QG, methane plume | values and slopes, states it has never seen, when it pays | new, on `FootprintEmulator` in [plumax](https://jejjohnson.github.io/plumax/) |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 20.1 | Missing physics: neural closures | noun | — | QG | what a coarse grid drops, offline and online training, long-run stability | rework, [neural closures](13_neural_closure_L96.ipynb) |
+| 20.2 | A fast stand-in: for the model, or for the instrument | noun | `plumax.lagrangian.FootprintEmulator` (model) | QG, methane plume | values and slopes, states it has never seen, when it pays | new, on `FootprintEmulator` in [plumax](https://jejjohnson.github.io/plumax/) |
 
 (da-ch21)=
 ### 21 · The prior
+
+**Level 2 · noun.** The prior, learned from past states.
 
 **ELI5.**
 An old sailor looks at your chart and says that the sea never looks like that.
@@ -1147,15 +1234,17 @@ The second learns a prior from which states can be drawn, and steers the drawing
 **Where it breaks.** Still to be measured.
 The test will be a state from outside the training years.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 21.1 | States that look right: autoencoders and latent assimilation | QG | the small space, latent 3DVar and filters, what it can't represent | rework, [prior pre-training](07_prior_pretraining_L63.ipynb), on `LatentETKF` |
-| 21.2 ⚒ | A generative prior: diffusion and scores | QG | learning a score, guidance by data, samples in place of one map | new |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 21.1 | States that look right: autoencoders and latent assimilation | noun | `LatentETKF` (strategy) | QG | the small space, latent 3DVar and filters, what it can't represent | rework, [prior pre-training](07_prior_pretraining_L63.ipynb), on `LatentETKF` |
+| 21.2 ⚒ | A generative prior: diffusion and scores | noun | — | QG | learning a score, guidance by data, samples in place of one map | new |
 
 The [maps series](https://jejjohnson.github.io/gauss_flows/maps-tutorials/) does the same with invertible maps, for a small set of patterns.
 
 (da-ch22)=
 ### 22 · The solver
+
+**Level 2 · adverb.** By a solver that has learned how to walk.
 
 **ELI5.**
 The search team has done this a thousand times.
@@ -1186,13 +1275,15 @@ The second keeps the cost you wrote by hand and learns only how to walk down it.
 **Where it breaks.** Still to be measured.
 The tests will be more steps than it was trained with, and gaps of a new shape.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 22.1 | Unroll it and train it: 4DVarNet | QG | steps as layers, gradients through the solver, a fair baseline | rework, notebooks [02](02_unrolling_vs_fixedpoint_L63.ipynb) to [06](06_end_to_end_L96.ipynb) and [08](08_classical_4dvar_vs_4dvarnet_L63.ipynb), on `FourDVarNet2D` |
-| 22.2 | Learn only the step: learned descent | QG | your cost, a learned walk, speed against a guarantee | rework, [learning the gradient update](11_gradient_learning_L63.ipynb), on `learned_descent` |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 22.1 | Unroll it and train it: 4DVarNet | adverb | `FourDVarNet2D` (model) | QG | steps as layers, gradients through the solver, a fair baseline | rework, notebooks [02](02_unrolling_vs_fixedpoint_L63.ipynb) to [06](06_end_to_end_L96.ipynb) and [08](08_classical_4dvar_vs_4dvarnet_L63.ipynb), on `FourDVarNet2D` |
+| 22.2 | Learn only the step: learned descent | adverb | `learned_descent` (algorithm) | QG | your cost, a learned walk, speed against a guarantee | rework, [learning the gradient update](11_gradient_learning_L63.ipynb), on `learned_descent` |
 
 (da-ch23)=
 ### 23 · All of it
+
+**Level 2 · adverb.** In one pass, with no solver at all.
 
 **ELI5.**
 After enough searches, a new recruit can look at the sightings and point at the chart at once.
@@ -1220,10 +1311,10 @@ The second collects the tests from the series into gates, for anything learned: 
 **Where it breaks.** Still to be measured.
 The test will be data that the simulator could never have made.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 23.1 | Skip the solver: amortised posteriors | plankton | simulated pairs, one pass, what happens off the training data | rework, [amortized posterior](17_amortized_posterior_L63.ipynb), on `AmortizedPosterior` |
-| 23.2 | Test before you trust: gates for anything learned | QG | values, slopes, agreement, calibration, in that order | new, on `assert_adjoint_calibrated`, `assert_posterior_agreement`, `simulation_based_calibration` |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 23.1 | Skip the solver: amortised posteriors | adverb | `AmortizedPosterior` (model) | plankton | simulated pairs, one pass, what happens off the training data | rework, [amortized posterior](17_amortized_posterior_L63.ipynb), on `AmortizedPosterior` |
+| 23.2 | Test before you trust: gates for anything learned | verb | `simulation_based_calibration` (primitive) | QG | values, slopes, agreement, calibration, in that order | new, on `assert_adjoint_calibrated`, `assert_posterior_agreement`, `simulation_based_calibration` |
 
 (da-part-9)=
 ## Part IX · Put it to work
@@ -1237,6 +1328,8 @@ They stand alone and can be read in any order.
 
 (da-ch24)=
 ### 24 · Ocean
+
+**Level 1 · sentence.** Sea-level maps from satellite tracks.
 
 **ELI5.**
 A satellite measures the height of the sea along a thin line, and comes back to the same line ten days later.
@@ -1264,12 +1357,14 @@ It needs a finer grid than the rest of the series.
 
 **Where it breaks.** Still to be measured.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 24.1 | Sea-level maps from satellite tracks | QG, finer grid | tracks, held-back data, interpolation against physics against learning | new |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 24.1 | Sea-level maps from satellite tracks | sentence | — | QG, finer grid | tracks, held-back data, interpolation against physics against learning | new |
 
 (da-ch25)=
 ### 25 · Atmosphere
+
+**Level 1 · sentence.** A methane rate over time, from several satellites.
 
 **ELI5.**
 A gas well leaks, and nobody knows how much or since when.
@@ -1298,12 +1393,14 @@ It ends with the total released, which is the number people ask for.
 **Where it breaks.** Still to be measured.
 The suspect is the wind, because an error in its speed goes straight into the rate.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 25.1 | One leak, several satellites: a methane rate over time | methane plume | one operator per sensor, wind errors, biases, the total | new, with [plumax](https://jejjohnson.github.io/plumax/) |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 25.1 | One leak, several satellites: a methane rate over time | sentence | — | methane plume | one operator per sensor, wind errors, biases, the total | new, with [plumax](https://jejjohnson.github.io/plumax/) |
 
 (da-ch26)=
 ### 26 · Land
+
+**Level 1 · sentence.** Soil moisture between the rains.
 
 **ELI5.**
 Soil is a bucket.
@@ -1331,9 +1428,9 @@ The bucket has a floor and a rim, so the limits from [chapter 4](#da-ch4) come b
 
 **Where it breaks.** Still to be measured.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 26.1 | Soil moisture between the rains | soil bucket | surface to roots, uncertain rain, limits, a drainage rate | new |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 26.1 | Soil moisture between the rains | sentence | — | soil bucket | surface to roots, uncertain rain, limits, a drainage rate | new |
 
 (da-left-out)=
 ## What this page leaves out
