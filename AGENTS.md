@@ -1,109 +1,71 @@
-# Copilot Agent Guidelines for vardax
+# AGENTS.md
 
-This document defines the workflow rules that every Copilot coding-agent session
-**must** follow when contributing to this repository.
+Standing instructions for every coding agent working in this repository (Claude Code, Copilot, Codex, …). `CLAUDE.md` and `.github/copilot-instructions.md` point here. Rules that matter only for some files are in `.claude/rules/`: see "Rules by path".
 
----
+## What this repo is
 
-## 1. Quality gates — run before every commit
+vardax is variational data assimilation in JAX: optimal interpolation, 3DVar, strong- and weak-constraint 4DVar, incremental 4DVar, 4DVarNet and amortized posteriors, as `equinox` modules that minimise one cost.
 
-Before calling `report_progress` (which commits and pushes), always verify that
-all four quality gates pass locally.  Fix any failures before committing.
+Implementation lives in `src/vardax/_src/`; the public API is what `src/vardax/__init__.py` and the public modules (`adapters`, `adjoints`, `amortized`, `cycle`, `examples`) re-export. Before an architectural change, read [`docs/design/vision.md`](docs/design/vision.md) and [`docs/design/decisions.md`](docs/design/decisions.md); [`docs/design/boundaries.md`](docs/design/boundaries.md) says what belongs here and what belongs upstream (gaussx, optimistix, diffrax, pipekit-cycle) or in a model.
 
-```bash
-# Formatting — the whole repo, as the CI Format job does (tests included)
-ruff format .
+## Rules by path
 
-# Linting — the whole repo, as the CI Lint job does (tests included)
-ruff check --no-fix .
+Claude Code loads a rule file when it opens a matching file. With any other agent, read the file before you change anything on its paths.
 
-# Type checking — the package only, as the CI Type Check job does
-ty check src/vardax/
+| Before you change… | Read | It holds |
+|---|---|---|
+| `tests/**` | [`.claude/rules/tests.md`](.claude/rules/tests.md) | Test tiers |
 
-# Tests — the unit tier and the tests that read the docs (see "Test tiers")
-uv run poe test
-uv run poe test-docs
-```
+## Working in the repo
 
-Ruff runs on `.` rather than `src/vardax/` because CI does: a lint error in
-`tests/` fails the PR just like one in the package. `--no-fix` makes the
-local check strict; `pyproject.toml` sets `fix = true`, so a plain
-`ruff check` would silently rewrite files instead of reporting them.
-
-Alternatively, use the `poe` tasks:
+Always run Python tools through `uv run` (never the system Python); `git`, `ls` and other non-Python commands need no `uv run`.
 
 ```bash
-uv run poe format   # ruff format . + ruff check --fix .
-uv run poe lint     # ruff format --check . + ruff check --no-fix . + ty check src/vardax
-uv run poe test     # the unit tier
-uv run poe test-docs      # the tests that read a README, a page or a notebook
-uv run poe test-extended  # the slow and integration tests (CI runs them after the merge)
-uv run poe test-all       # every tier
+uv run poe install          # all extras and groups + pre-commit hooks
+uv run poe test             # the unit tier (no coverage)
+uv run poe test-docs        # the tests that read a README, a page or a notebook
+uv run poe test-extended    # the slow and integration tests (CI runs them after the merge)
+uv run poe test-all         # every tier
+uv run poe lint             # ruff check .   (entire repo)
+uv run poe format           # ruff format . && ruff check --fix .
+uv run poe typecheck        # ty check src/vardax
+uv run poe docs             # build both docs halves into public/ and check every link
+uv run poe docs-serve       # build, then serve public/ at :8000
 ```
 
-All four must be **clean (exit 0)** before any commit is pushed.
+Run part of the suite with plain pytest:
 
-### Test tiers
-
-The tiers, their names and the workflows are the same in every repository of the stack; the rules are in geostack's [testing strategy](https://github.com/jejjohnson/geostack/blob/main/docs/design/testing_strategy.md).
-
-- **Unmarked (unit):** offline, deterministic, at most 5 s. The job summary lists every test over that, and CI fails one that takes over 10 s in a file the pull request changes. The margin is for slow runners and for compilation, which the first test to need a function pays for.
-- **`@pytest.mark.docs`:** reads a README, a docs page, a notebook or a skill card. A docs-only pull request runs only these, so CI fails an unmarked test that opens such a file.
-- **`@pytest.mark.slow`:** correct but over 5 s. Make it smaller first. For a parametrised test, mark only the expensive cases (`pytest.param(..., marks=pytest.mark.slow)`).
-- **`@pytest.mark.integration`:** an end-to-end workflow, or several stack libraries together. A module marks itself with a module-level `pytestmark`.
-- **`@pytest.mark.validation`:** compares with a reference outside the repository: published numbers, data, another implementation.
-
-| Event | Tiers |
-|---|---|
-| Pull request | unit and docs, by what changed |
-| Pull request with the `ci:full` label (add it when a solver, a cycle or an amortized model changes) | slow and integration too |
-| Push to main, or `gh workflow run ci.yml --ref <branch>` | unit, docs, slow, integration |
-| Weekly (`full-tests.yml`) | all, on the lowest and the newest Python, and on macOS |
-
-Coverage of the unit tier is gated by `fail_under` in `pyproject.toml`, a ratchet that is never lowered to make a PR pass. A failure on main files an issue labelled `ci-failure`, and the next run that passes the same tests closes it. `uv run --script .github/scripts/ci.py plan origin/main` shows what a branch would run. What differs from other repositories goes in `[tool.geostack.ci]` in `pyproject.toml`; `ci.yml` and the `ci*.py` scripts are synced from pypackage_template and are never edited here.
-
----
-
-## 2. Conventional Commits
-
-Every **PR title** and every **commit message** must follow the
-[Conventional Commits](https://www.conventionalcommits.org/) specification:
-
-```
-<type>(<optional scope>): <subject>
+```bash
+uv run pytest tests/<file>.py -v
 ```
 
-- `type` must be one of: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`,
-  `test`, `build`, `ci`, `chore`, `revert`
-- `subject` must start with a **lowercase letter**
-- No period at the end of the subject
+### Before every commit
 
-**Valid examples:**
+While you work, run the tests of what you changed, once. Before the pull request, run the checks below once, from the repo root, and fix every failure. While you fix one, re-run only what failed; do not repeat a check that passed on the same files. For a bug that is hard to reproduce or a risky change, check as much as you need to.
 
-```
-feat: add simulate_lorenz96 to dynamical_systems
-fix: correct unused-variable lint error in priors
-docs: add AGENTS.md with workflow guidelines
-test: add tests for L96Prior forward pass
-chore: auto-format dynamical_systems.py with ruff
-```
+1. `uv run poe test` and `uv run poe test-docs`: zero failures. Run the slow and integration tests of what you touched too.
+2. `uv run ruff check .`: the entire repo. Never lint a subdirectory: that misses errors in `tests/` and `scripts/` that CI catches.
+3. `uv run ruff format --check .`
+4. `uv run poe typecheck`.
+5. After changing docs or docstrings: `uv run poe docs`.
+6. After changing a dependency: `uv lock`, and commit `uv.lock`.
 
-**Invalid examples (do not use):**
+If a check cannot run where you are, say which one and leave it to CI.
 
-```
-Add Lorenz-96 support                  # missing type prefix
-Feat: Add new feature                  # type must be lowercase; subject capitalised
-feat: Add new feature.                 # subject must start lowercase; trailing period
-```
+## How to work
 
----
+- State your assumptions. If a request has several readings, name them; if something is unclear, stop and ask; say so when a simpler approach exists.
+- Do what was asked, with the least code that solves it, in the style of the file you are in. If you notice other work worth doing, list it at the end and leave it alone.
+- A bug fix or a feature comes with the test that would have caught it.
 
-## 3. PR title and description stability
+## Git, commits and pull requests
 
-- The **PR title** must be set once (using conventional-commit format) and
-  **never changed** in subsequent sessions.
-- The **PR description** is a living document.  Each session may only
-  **append** new information (e.g. a new checklist section or bullet points).
-  Do **not** rewrite or delete existing content.
-- Use `report_progress` to incrementally update the description checklist;
-  keep the overall structure consistent across updates.
+- **Never** push to or merge into `main` unless explicitly told to ("push to main", "merge to main"). Work on a feature branch and commit locally; never run `git push` unless asked. "Merge the branch" means push the feature branch, not merge into `main`. Confirm before any action that affects a shared branch.
+- Commit messages and PR titles follow [Conventional Commits](https://www.conventionalcommits.org/) with a lowercase subject; CI checks PR titles. Types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`.
+- release-please cuts the releases and bumps the version; don't bump it by hand.
+- **Never replace or remove an existing PR title or description.** An agent called for a small follow-up tends to write a fresh description scoped to its own work and silently discard the rest: read the existing one first, and only append checklist items or update their status. Change the title only to fix a Conventional Commits violation.
+- After you fix a review comment, resolve its thread. Don't resolve threads you didn't address. Where GraphQL is refused (Claude's cloud sessions), use the GitHub tools the session offers for review threads.
+
+## Plans
+
+Plans and scratch design notes go in `.plans/` (gitignored, never committed); track work in GitHub issues.
