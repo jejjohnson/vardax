@@ -184,7 +184,7 @@ L3  ◐ noun         strategy   │   │   ├──   21.1 States that look ri
 L3  ○ noun                    │   │   └──   21.2 A generative prior: diffusion and scores  ⚒  [QG]
 L2    adverb                  │   ├── 22 The solver
 L3  ◐ adverb       model      │   │   ├──   22.1 Unroll it and train it: 4DVarNet  [QG]
-L3  ◐ adverb       setup      │   │   └──   22.2 Learn only the step: learned descent  [QG]
+L3  ◐ adverb       algorithm  │   │   └──   22.2 Learn only the step: learned descent  [QG]
 L2    adverb                  │   └── 23 All of it
 L3  ◐ adverb       model      │       ├──   23.1 Skip the solver: amortised posteriors  [plankton]
 L3  ○ verb         primitive  │       └──   23.2 Test before you trust: gates for anything learned  [QG]
@@ -1278,7 +1278,7 @@ The tests will be more steps than it was trained with, and gaps of a new shape.
 | # | Tutorial | Role | You call | Runs on | Key concepts | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | 22.1 | Unroll it and train it: 4DVarNet | adverb | `FourDVarNet2D` (model) | QG | steps as layers, gradients through the solver, a fair baseline | rework, notebooks [02](02_unrolling_vs_fixedpoint_L63.ipynb) to [06](06_end_to_end_L96.ipynb) and [08](08_classical_4dvar_vs_4dvarnet_L63.ipynb), on `FourDVarNet2D` |
-| 22.2 | Learn only the step: learned descent | adverb | `learned_descent` (setup) | QG | your cost, a learned walk, speed against a guarantee | rework, [learning the gradient update](11_gradient_learning_L63.ipynb), on `learned_descent` |
+| 22.2 | Learn only the step: learned descent | adverb | `learned_descent` (algorithm) | QG | your cost, a learned walk, speed against a guarantee | rework, [learning the gradient update](11_gradient_learning_L63.ipynb), on `learned_descent` |
 
 (da-ch23)=
 ### 23 · All of it
