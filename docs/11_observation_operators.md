@@ -404,7 +404,7 @@ $\sigma_i$ with finite placeholders. Multiplying by $m_i$ after squaring
 would not be enough: $0 \cdot \text{NaN} = \text{NaN}$ in the gradient of
 a padding row whose value or $\sigma_i = 0$ is garbage.
 
-Two operators evaluate $h(\vect{x})$ at the points:
+Two operators evaluate $h(\vect{x})$ at the points, the first in two ways:
 
 - **`GridPointObs(grid_axes)`**: for a gridded state. The state has a
   leading time axis, either a 4D-Var trajectory $(\vect{x}_0, \ldots, \vect{x}_T)$ or a
@@ -412,6 +412,18 @@ Two operators evaluate $h(\vect{x})$ at the points:
   interpolates it linearly (bilinearly on a 2-D grid) at $\vect{s}_i$, clamped at
   the grid edge. This is `InterpObs`'s `order=1` stencil, computed at call
   time so that the coordinates may be traced.
+- **`GridPointObs(grid_axes, time_axis=times)`**: for observations whose times
+  fall between the saved states, such as an altimeter track or a drifter. The
+  column of `coords` after the spatial ones holds the time $t_i$, in the
+  units of `time_axis`, and the batch has `n_times` and no `time_index`.
+  Observation $i$ reads the two saved states around $t_i$ and blends them,
+
+  $$\hat{y}_i = (1 - \alpha_i)\, h(\vect{x}_j)(\vect{s}_i) + \alpha_i\, h(\vect{x}_{j+1})(\vect{s}_i), \qquad \alpha_i = \frac{t_i - t_j}{t_{j+1} - t_j},$$
+
+  with $t_j \leq t_i \leq t_{j+1}$. Rounding $t_i$ to a step instead compares
+  the observation with the wrong state: the error is the tendency times the
+  offset, first order in the saved interval, where the blend's is second
+  order.
 - **`FieldPointObs()`**: for a state that is a callable field
   $x(\vect{s})$, such as a neural field. It returns $\hat{y}_i = x(\vect{s}_i)$ and
   passes all $D_s$ columns to the field, a time column included.

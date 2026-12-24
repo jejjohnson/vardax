@@ -33,7 +33,8 @@ Observations at arbitrary coordinates and times, carried by a
 [`PointObsBatch`](protocols.md) with per-observation $\sigma_i$ and a
 `valid` mask for padding. `GridPointObs` evaluates a gridded state or
 trajectory at the points (linear / bilinear in space, at each
-observation's `time_index`); `FieldPointObs` evaluates a callable field;
+observation's `time_index`, or with a `time_axis` at its own time, by a
+blend of the two saved states around it); `FieldPointObs` evaluates a callable field;
 `point_obs_cost` is the masked, $\sigma$-weighted cost, exactly zero in
 value and gradient on padding rows. The classical models dispatch on
 the batch type.

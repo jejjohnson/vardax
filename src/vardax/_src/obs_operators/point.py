@@ -15,7 +15,7 @@ import jax
 import jax.numpy as jnp
 import lineax as lx
 import numpy as np
-from jaxtyping import Array, Float
+from jaxtyping import Array, Float, Int
 
 from vardax._src._types import PointObsBatch
 from vardax._src.errors import (
@@ -191,19 +191,37 @@ class GridPointObs(eqx.Module):
     range. Any further coordinate columns (a time) are ignored: the time enters through
     ``time_index``.
 
+    With a ``time_axis``, the times tₖ of the saved states, the operator reads the
+    trajectory at each observation's own time instead, by a linear blend of the two
+    saved states around it:
+
+        ŷᵢ = (1 − αᵢ) ∑ₖ wᵢₖ x[jᵢ, nᵢₖ] + αᵢ ∑ₖ wᵢₖ x[jᵢ + 1, nᵢₖ]
+        αᵢ = (tᵢ − t_jᵢ) / (t_jᵢ₊₁ − t_jᵢ),   t_jᵢ ≤ tᵢ ≤ t_jᵢ₊₁
+
+    The time tᵢ is the column of ``coords`` after the spatial ones, in the units of
+    ``time_axis``, and the batch must have no ``time_index``. The reading is linear in
+    the trajectory, and exact for a state that is linear in time between two saved
+    ones; rounding tᵢ to a step instead leaves an error of the tendency times the
+    offset. A time outside the axis clamps to its first or last state.
+
     Algorithm:
         1. Replace padding rows by finite placeholders.
-        2. Pick each observation's frame x[τᵢ].
+        2. Pick each observation's frame x[τᵢ], or with a ``time_axis`` the two frames
+           around tᵢ and their weights 1 − αᵢ and αᵢ.
         3. Bracket the coordinates in the grid axes, clamping at the edges.
         4. Combine the stencil corners with linear (1-D) or bilinear (2-D) weights.
+        5. With a ``time_axis``, blend the readings of the two frames.
 
     Attributes:
         grid_axes: One strictly increasing 1-D axis per spatial dimension:
             ``(x_axis,)`` or ``(y_axis, x_axis)``.
+        time_axis: The strictly increasing times of the saved states, evenly spaced or
+            not, or ``None`` to read each observation at its ``time_index``.
 
     Raises:
         GridError: At construction, if ``grid_axes`` holds neither one nor two axes, or
-            an axis is not 1-D, strictly increasing and at least two points long.
+            an axis (``time_axis`` included) is not 1-D, strictly increasing and at
+            least two points long.
 
     Examples:
         A 1-D grid at 0, 1, 2, 3: linear interpolation between nodes.
@@ -231,6 +249,25 @@ class GridPointObs(eqx.Module):
         >>> point_op(state, far).tolist()
         [0.0, 30.0]
 
+        Two states saved at times 0 and 2, read at x = 0.5 and time 0.5, a quarter of
+        the way from 5 to 25:
+
+        >>> in_time = vardax.GridPointObs(
+        ...     (jnp.arange(4.0),), time_axis=jnp.array([0.0, 2.0])
+        ... )
+        >>> trajectory = jnp.array(
+        ...     [[0.0, 10.0, 20.0, 30.0], [20.0, 30.0, 40.0, 50.0]]
+        ... )
+        >>> timed = vardax.PointObsBatch(
+        ...     coords=jnp.array([[0.5, 0.5]]),
+        ...     values=jnp.zeros(1),
+        ...     sigma=jnp.ones(1),
+        ...     valid=jnp.ones(1, bool),
+        ...     n_times=2,
+        ... )
+        >>> in_time(trajectory, timed).tolist()
+        [10.0]
+
         A non-increasing axis is rejected:
 
         >>> vardax.GridPointObs(
@@ -242,23 +279,24 @@ class GridPointObs(eqx.Module):
     """
 
     grid_axes: tuple[Float[Array, " _"], ...]
+    time_axis: Float[Array, " n_times"] | None = None
 
-    def __init__(self, grid_axes: tuple[Float[Array, " _"], ...]) -> None:
-        """Validate and store the grid axes."""
+    def __init__(
+        self,
+        grid_axes: tuple[Float[Array, " _"], ...],
+        time_axis: Float[Array, " n_times"] | None = None,
+    ) -> None:
+        """Validate and store the grid axes and the time axis."""
         axes = tuple(jnp.asarray(axis_values) for axis_values in grid_axes)
         if len(axes) not in (1, 2):
             raise GridError(f"grid_axes must hold 1 or 2 axes; got {len(axes)}.")
         for axis_number, axis in enumerate(axes):
-            if axis.ndim != 1 or axis.shape[0] < 2:
-                raise GridError(
-                    f"grid_axes[{axis_number}] must be 1-D with at least 2 points; "
-                    f"got shape {axis.shape}."
-                )
-            if not bool(jnp.all(jnp.diff(axis) > 0)):
-                raise GridError(
-                    f"grid_axes[{axis_number}] must be strictly increasing."
-                )
+            _check_axis(axis, f"grid_axes[{axis_number}]")
         self.grid_axes = axes
+        if time_axis is not None:
+            time_axis = jnp.asarray(time_axis)
+            _check_axis(time_axis, "time_axis")
+        self.time_axis = time_axis
 
     def __call__(
         self, state: Float[Array, "n_times ..."], batch: PointObsBatch
@@ -271,32 +309,88 @@ class GridPointObs(eqx.Module):
 
         Returns:
             The interpolated prediction ŷᵢ for every row, padding included.
+
+        Raises:
+            ObservationError: With a ``time_axis``, if the batch has a ``time_index``
+                or no coordinate column for the time.
+            ShapeError: If ``time_axis`` and the leading axis of ``state`` differ in
+                length.
         """
+        if self.time_axis is not None:
+            self._check_timed(self.time_axis, state, batch)
         safe = _safe(batch)
         num_obs = safe.values.shape[0]
         grid_shape = tuple(axis.shape[0] for axis in self.grid_axes)
         flat_frames = einx.id("time cell... -> time (cell...)", state)
         # raises when the state does not hold this grid
         einx.id("time (cell...) -> time cell...", flat_frames, cell=grid_shape)
-        # τᵢ
-        time_indices = (
-            jnp.zeros(num_obs, dtype=jnp.int32)
-            if safe.time_index is None
-            else jnp.clip(safe.time_index, 0, state.shape[0] - 1)
-        )
         num_axes = len(self.grid_axes)
         spatial_coords = safe.coords[:, :num_axes]
         # flat grid indices nᵢₖ and weights wᵢₖ of each point's 2^D corners
         indices, weights = linear_stencil(spatial_coords, self.grid_axes)
-        # τᵢ, one row per observation, broadcasting over its corners; einx is safe on
-        # an empty batch because _safe has already rejected it
-        time_rows = einx.id("obs -> obs 1", time_indices)
-        # x[τᵢ, nᵢₖ]
-        corners = flat_frames[time_rows, indices]
-        # wᵢₖ x[τᵢ, nᵢₖ]
-        weighted_corners = weights * corners
-        # ŷᵢ = ∑ₖ wᵢₖ x[τᵢ, nᵢₖ], bilinear in 2-D
-        return einx.sum("obs [corner]", weighted_corners)
+
+        def read_frames(time_indices: Int[Array, " N_obs"]) -> Float[Array, " N_obs"]:
+            # τᵢ, one row per observation, broadcasting over its corners; einx is safe
+            # on an empty batch because _safe has already rejected it
+            time_rows = einx.id("obs -> obs 1", time_indices)
+            # x[τᵢ, nᵢₖ]
+            corners = flat_frames[time_rows, indices]
+            # wᵢₖ x[τᵢ, nᵢₖ]
+            weighted_corners = weights * corners
+            # ∑ₖ wᵢₖ x[τᵢ, nᵢₖ], bilinear in 2-D
+            return einx.sum("obs [corner]", weighted_corners)
+
+        if self.time_axis is None:
+            # τᵢ
+            time_indices = (
+                jnp.zeros(num_obs, dtype=jnp.int32)
+                if safe.time_index is None
+                else jnp.clip(safe.time_index, 0, state.shape[0] - 1)
+            )
+            # ŷᵢ = ∑ₖ wᵢₖ x[τᵢ, nᵢₖ]
+            return read_frames(time_indices)
+        times = safe.coords[:, num_axes : num_axes + 1]
+        # jᵢ and jᵢ + 1, with weights 1 − αᵢ and αᵢ
+        frame_indices, frame_weights = linear_stencil(times, (self.time_axis,))
+        # ∑ₖ wᵢₖ x[j, nᵢₖ] in each of the two frames
+        readings = jax.vmap(read_frames, in_axes=1, out_axes=1)(frame_indices)
+        # ŷᵢ = (1 − αᵢ) reading[jᵢ] + αᵢ reading[jᵢ + 1]
+        return einx.sum("obs [frame]", frame_weights * readings)
+
+    def _check_timed(
+        self,
+        time_axis: Float[Array, " n_times"],
+        state: Float[Array, "n_state_times ..."],
+        batch: PointObsBatch,
+    ) -> None:
+        """Refuse a state or a batch that does not match ``time_axis``."""
+        if batch.time_index is not None:
+            raise ObservationError(
+                "GridPointObs with a time_axis reads each observation's time from "
+                "its coordinates; the batch must have time_index=None."
+            )
+        num_axes = len(self.grid_axes)
+        if batch.coords.shape[-1] <= num_axes:
+            raise ObservationError(
+                f"GridPointObs with a time_axis needs {num_axes + 1} columns in "
+                f"PointObsBatch.coords, the {num_axes} spatial ones and the time; "
+                f"got {batch.coords.shape[-1]}."
+            )
+        if state.shape[0] != time_axis.shape[0]:
+            raise ShapeError(
+                f"time_axis holds {time_axis.shape[0]} times but the state holds "
+                f"{state.shape[0]}; a 4D-Var window has PointObsBatch.n_times states."
+            )
+
+
+def _check_axis(axis: Float[Array, "*shape"], name: str) -> None:
+    """Raise `GridError` unless ``axis`` is 1-D, increasing and two points long."""
+    if axis.ndim != 1 or axis.shape[0] < 2:
+        raise GridError(
+            f"{name} must be 1-D with at least 2 points; got shape {axis.shape}."
+        )
+    if not bool(jnp.all(jnp.diff(axis) > 0)):
+        raise GridError(f"{name} must be strictly increasing.")
 
 
 class FieldPointObs(eqx.Module):
