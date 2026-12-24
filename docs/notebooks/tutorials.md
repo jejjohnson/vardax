@@ -1467,7 +1467,7 @@ QG and shallow water come from sesmax, through its adapters for both libraries.
 (da-written)=
 ## Where the written notebooks go
 
-The sidebar holds 17 notebooks, nearly all on Lorenz-63 and Lorenz-96, and they stay there until their replacements are written.
+The sidebar holds 17 notebooks, nearly all on Lorenz-63 and Lorenz-96, and each sits under the chapter that takes over its subject until its replacement is written. A chapter without a notebook yet is only listed here.
 None is lost, and the table says which notebook takes over its subject.
 
 | Written notebook | Goes into |
