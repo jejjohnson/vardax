@@ -139,7 +139,8 @@ class PointObsBatch(eqx.Module):
         valid: Validity flags mᵢ, ``False`` on padding rows.
         time_index: Window step of each observation, for gridded-state models
             (the trajectory state it is compared with). ``None``: every
-            observation is at step 0.
+            observation is at step 0, or, under a ``GridPointObs`` with a
+            ``time_axis``, at the time in its coordinates.
         n_times: Number of states in the assimilation window (rollout steps + 1)
             for the 4D-Var models; required with ``time_index``. Static. ``None``
             means 1.

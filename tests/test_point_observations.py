@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import einx
 import equinox as eqx
 import geonnax
 import jax
@@ -648,3 +649,152 @@ def test_optimal_interpolation_rejects_a_point_batch():
     points = _batch(jnp.zeros((2, 1)), jnp.zeros(2))
     with pytest.raises(vdx.InputTypeError, match="gridded Batch1D"):
         oi(points)
+
+
+# --- observations between the saved states (#319) ---------------------------
+
+
+Y_AXIS, X_AXIS = jnp.arange(6.0), jnp.arange(8.0)
+TIMES = jnp.array([0.0, 0.5, 1.0, 1.5])
+
+
+def _timed_batch(points, times, **kw):
+    """A batch whose last coordinate column is the time."""
+    coords = jnp.column_stack([jnp.asarray(points), jnp.asarray(times)])
+    return _batch(coords, jnp.zeros(coords.shape[0]), **kw)
+
+
+class TestGridPointObsInTime:
+    POINTS = jnp.array([[2.0, 3.0], [1.8, 6.0], [3.2, 6.0]])
+
+    @pytest.mark.parametrize(
+        "times", [TIMES, jnp.array([0.0, 0.1, 1.2, 1.5])], ids=["even", "uneven"]
+    )
+    def test_exact_on_a_field_linear_in_space_and_time(self, times):
+        with jax.enable_x64(True):
+            times, t = jnp.asarray(times, float), jnp.array([0.2, 0.75, 1.5])
+            points = jnp.asarray(self.POINTS, float)
+            y_axis, x_axis = jnp.arange(6.0), jnp.arange(8.0)
+            # 2x + y + 10t
+            field = einx.add("x, y, t -> t y x", 2 * x_axis, y_axis, 10 * times)
+            H = GridPointObs((y_axis, x_axis), time_axis=times)
+            expected = 2 * points[:, 1] + points[:, 0] + 10 * t
+            out = H(field, _timed_batch(points, t, n_times=4))
+            assert jnp.allclose(out, expected, rtol=1e-12, atol=0.0)
+
+    def test_on_a_step_it_equals_the_time_index_bit_for_bit(self):
+        trajectory = jax.random.normal(jax.random.PRNGKey(0), (4, 6, 8))
+        steps = jnp.array([0, 1, 3])
+        timed = GridPointObs((Y_AXIS, X_AXIS), time_axis=TIMES)(
+            trajectory, _timed_batch(self.POINTS, TIMES[steps], n_times=4)
+        )
+        indexed = GridPointObs((Y_AXIS, X_AXIS))(
+            trajectory,
+            _batch(self.POINTS, jnp.zeros(3), time_index=steps, n_times=4),
+        )
+        assert jnp.array_equal(timed, indexed)
+
+    def test_times_outside_the_window_clamp(self):
+        trajectory = jax.random.normal(jax.random.PRNGKey(0), (4, 6, 8))
+        H = GridPointObs((Y_AXIS, X_AXIS), time_axis=TIMES)
+        points = self.POINTS[:2]
+        far = H(trajectory, _timed_batch(points, [-9.0, 9.0], n_times=4))
+        edge = H(trajectory, _timed_batch(points, [0.0, 1.5], n_times=4))
+        assert jnp.array_equal(far, edge)
+
+    def test_adjoint_spreads_a_residual_onto_two_frames(self):
+        with jax.enable_x64(True):
+            H = GridPointObs(
+                (jnp.arange(6.0), jnp.arange(8.0)), time_axis=jnp.arange(4.0)
+            )
+            batch = _timed_batch(
+                jnp.asarray(self.POINTS, float), [0.4, 1.5, 2.9], n_times=4
+            )
+            keys = jax.random.split(jax.random.PRNGKey(1))
+            x = jax.random.normal(keys[0], (4, 6, 8))
+            r = jax.random.normal(keys[1], (3,))
+            y, pullback = jax.vjp(lambda state: H(state, batch), x)
+            assert jnp.allclose(jnp.vdot(y, r), jnp.vdot(x, pullback(r)[0]), rtol=1e-12)
+            # the second observation, at t = 1.5, reaches frames 1 and 2 only
+            gradient = pullback(jnp.array([0.0, 1.0, 0.0]))[0]
+            frames = einx.any("frame [y x]", gradient != 0)
+            assert frames.tolist() == [False, True, True, False]
+
+    def test_padding_contributes_nothing(self):
+        batch = _timed_batch(self.POINTS, [0.2, 0.75, 1.5], n_times=4)
+        H = GridPointObs((Y_AXIS, X_AXIS), time_axis=TIMES)
+        trajectory = jax.random.normal(jax.random.PRNGKey(0), (4, 6, 8))
+
+        def cost(state, b):
+            return point_obs_cost(H(state, b), b)
+
+        value, grad = jax.value_and_grad(cost)(trajectory, batch)
+        padded_value, padded_grad = jax.value_and_grad(cost)(trajectory, _pad(batch, 2))
+        assert jnp.allclose(value, padded_value, rtol=1e-6)
+        assert jnp.allclose(grad, padded_grad, rtol=1e-6, atol=1e-7)
+
+    def test_rejects_what_does_not_match_the_time_axis(self):
+        H = GridPointObs((AXIS,), time_axis=TIMES)
+        trajectory = jnp.zeros((4, N))
+        with pytest.raises(ValueError, match="time_index=None"):
+            H(
+                trajectory,
+                _timed_batch([1.0], [0.2], time_index=jnp.array([0]), n_times=4),
+            )
+        with pytest.raises(ValueError, match="needs 2 columns"):
+            H(trajectory, _batch(jnp.array([1.0]), jnp.zeros(1), n_times=4))
+        with pytest.raises(ValueError, match="time_axis holds 4 times"):
+            H(jnp.zeros((3, N)), _timed_batch([1.0], [0.2], n_times=3))
+        with pytest.raises(ValueError, match="time_axis must be strictly increasing"):
+            GridPointObs((AXIS,), time_axis=jnp.array([0.0, 0.0]))
+
+
+def _timed_twin(name):
+    """Analysis error of x₀ with blended and with rounded times, on a rotation."""
+    n_times, dt = 9, 0.2
+    generator = jnp.array([[0.0, 1.0], [-1.0, 0.0]])
+
+    class Rotation(eqx.Module):
+        dt: float = 0.2
+
+        def step(self, x, dt):
+            return jax.scipy.linalg.expm(generator * dt) @ x
+
+    axis = jnp.arange(2.0)
+    truth = jnp.array([1.0, -0.5])
+    # both components, a quarter of a step after each of the first eight states
+    times = jnp.repeat(dt * (jnp.arange(8.0) + 0.25), 2)
+    points = jnp.tile(jnp.array([0.0, 1.0]), 8)
+    states = jax.vmap(lambda t: jax.scipy.linalg.expm(generator * t) @ truth)(times)
+    values = jnp.where(points == 0.0, states[:, 0], states[:, 1])
+    common = dict(
+        prior_mean=jnp.zeros(2), prior_cov_op=_psd(jnp.eye(2)), obs_cov_op=None
+    )
+    sigma = 0.01 * jnp.ones(16)
+    model_type = {"strong": StrongFourDVar, "incremental": IncrementalFourDVar}[name]
+
+    def error(obs_op, batch):
+        model = model_type(forward=Rotation(), obs_op=obs_op, **common)
+        return jnp.linalg.norm(model(batch) - truth)
+
+    blended = error(
+        GridPointObs((axis,), time_axis=dt * jnp.arange(float(n_times))),
+        _batch(jnp.column_stack([points, times]), values, sigma=sigma, n_times=n_times),
+    )
+    rounded = error(
+        GridPointObs((axis,)),
+        _batch(
+            points,
+            values,
+            sigma=sigma,
+            time_index=jnp.round(times / dt).astype(jnp.int32),
+            n_times=n_times,
+        ),
+    )
+    return blended, rounded
+
+
+@pytest.mark.parametrize("name", ["strong", "incremental"])
+def test_a_twin_observed_between_steps_is_better_blended_than_rounded(name):
+    blended, rounded = _timed_twin(name)
+    assert blended < 0.5 * rounded
