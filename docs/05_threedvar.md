@@ -178,6 +178,8 @@ Convergence is typically tens of iterations for well-conditioned
 problems. The optimistix machinery handles step size, line search, and
 termination criteria internally.
 
+A nonlinear $h$ can give the cost several minima. `model.analyse(batch, initial=x0)` and `model(batch, initial=x0)` start the minimiser at the state `x0` instead of the background and leave the cost as it is, so solves from several starts can be compared by `result.cost`.
+
 ## Linear-Gaussian agreement
 
 When $h$ is linear, the minimum of [](#eq-3dvar-cost) is the BLUE [](#eq-blue-mean), so `ThreeDVar` must agree with `OptimalInterpolation` (the Decision D14 invariant, see [chapter 4](04_oi_blue.md#validation)). The block below checks it with $\mat{H} = \mat{I}$ and the same background and covariances.

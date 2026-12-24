@@ -7,6 +7,7 @@ gridded state or trajectory and ``FieldPointObs`` from a callable field.
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import Any
 
 import einx
 import equinox as eqx
@@ -362,16 +363,17 @@ class FieldPointObs(eqx.Module):
 # --- helpers for the models' PointObsBatch path ------------------------------
 
 
-def map_point_batch(fn: Callable, batch: PointObsBatch):
+def map_point_batch(fn: Callable, batch: PointObsBatch, *args: Any):
     """Apply ``fn`` to one sample, or ``vmap`` it over a leading batch axis.
 
     Args:
         fn: Function of a single-sample batch.
         batch: The point observations, with ``values`` ``(N_obs,)`` or
             ``(B, N_obs)``.
+        *args: Further arguments of ``fn``, pytrees with the batch axis of ``batch``.
 
     Returns:
-        ``fn(batch)``, with a leading batch axis if ``batch`` has one.
+        ``fn(batch, *args)``, with a leading batch axis if ``batch`` has one.
 
     Raises:
         ShapeError: If ``values`` has neither one nor two dimensions.
@@ -403,13 +405,13 @@ def map_point_batch(fn: Callable, batch: PointObsBatch):
         ShapeError: PointObsBatch.values must be (N_obs,) or (B, N_obs) ...
     """
     if batch.values.ndim == 1:
-        return fn(batch)
+        return fn(batch, *args)
     if batch.values.ndim != 2:
         raise ShapeError(
             "PointObsBatch.values must be (N_obs,) or (B, N_obs); "
             f"got shape {batch.values.shape}."
         )
-    return jax.vmap(fn)(batch)
+    return jax.vmap(fn)(batch, *args)
 
 
 def window_steps(batch: PointObsBatch) -> int:

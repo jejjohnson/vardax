@@ -18,7 +18,7 @@ import optimistix as optx
 from jaxtyping import Array, Float
 
 from vardax._src._types import Batch1D, PointObsBatch
-from vardax._src.errors import ConfigurationError, InputTypeError
+from vardax._src.errors import ConfigurationError, InputTypeError, ShapeError
 from vardax._src.minimisers import (
     MinimiseResult,
     least_squares,
@@ -61,8 +61,8 @@ class ThreeDVar(eqx.Module):
     ``tests/test_linear_gaussian_agreement.py`` enforces.
 
     Algorithm:
-        1. For each sample, under ``jax.vmap``, start from the prior mean μ_x, or from
-           the initial control of ``parameterization``.
+        1. For each sample, under ``jax.vmap``, start from ``initial``, by default the
+           prior mean μ_x, or from the initial control of ``parameterization``.
         2. Evaluate the background term ½ δxᵀ Σ_x⁻¹ δx with a ``cov_solver`` solve; the
            penalty ℛ(θ) of ``parameterization`` replaces it.
         3. Evaluate the observation term from the masked residual r and a Σ̃_ε⁻¹ solve;
@@ -76,7 +76,8 @@ class ThreeDVar(eqx.Module):
 
         𝒥(z) = ½ ‖z‖² + ½ ‖L̃_ε⁻¹ r(μ_x + L_x z)‖²,   L̃_ε L̃_εᵀ = Σ̃_ε
 
-    and runs ``optimistix.least_squares`` from z = 0. A point batch's residual is
+    and runs ``optimistix.least_squares`` from z = L_x⁻¹ (x₀ − μ_x), which is 0 at the
+    prior mean. A point batch's residual is
     already whitened by its σᵢ. Σ_x and Σ̃_ε enter through their square root and
     Cholesky factor, so ``cov_solver`` is not used.
 
@@ -228,7 +229,12 @@ class ThreeDVar(eqx.Module):
             self.minimiser, optx.AbstractLeastSquaresSolver
         ) and not isinstance(self.minimiser, optx.AbstractMinimiser)
 
-    def __call__(self, batch: Batch1D | PointObsBatch) -> Float[Array, " batch *state"]:
+    def __call__(
+        self,
+        batch: Batch1D | PointObsBatch,
+        *,
+        initial: Float[Array, ...] | None = None,
+    ) -> Float[Array, " batch *state"]:
         """Analyse each sample of the batch: x⋆ = argmin_x 𝒥(x).
 
         A [`PointObsBatch`][vardax.PointObsBatch] needs a point operator as ``obs_op``:
@@ -241,6 +247,10 @@ class ThreeDVar(eqx.Module):
         Args:
             batch: A gridded [`Batch1D`][vardax.Batch1D] or a
                 [`PointObsBatch`][vardax.PointObsBatch].
+            initial: The state x₀ the minimiser starts from, ``[*state]`` for every
+                sample or ``[batch, *state]``; by default the prior mean μ_x. It does
+                not change the cost, so it chooses between the minima of a nonconvex
+                one.
 
         Returns:
             The analysis of every sample, with a leading batch axis.
@@ -250,31 +260,55 @@ class ThreeDVar(eqx.Module):
             MissingInputError: For a gridded batch when ``obs_cov_op`` is ``None``.
             InputTypeError: For a point batch whose ``obs_op`` is not a point operator,
                 or a ``FieldPointObs`` without a ``NeuralFieldParameterization``.
+            ConfigurationError: If ``initial`` is given with a ``parameterization``.
+            ShapeError: If ``initial`` has neither shape.
         """
         if isinstance(batch, PointObsBatch):
             check_point_obs_cov(self.obs_cov_op)
             return map_point_batch(
-                lambda window: self._analyse_points(self.prior_mean, window), batch
+                lambda window, start: self._analyse_points(
+                    self.prior_mean, window, start
+                ),
+                batch,
+                self._starts(initial, batch.values.shape[:-1]),
             )
 
         obs_covariance = require_obs_cov(self.obs_cov_op)
 
         def analyse_sample(
-            sample_obs: Float[Array, "*obs"], sample_mask: Float[Array, "*obs"]
+            sample_obs: Float[Array, "*obs"],
+            sample_mask: Float[Array, "*obs"],
+            start: Float[Array, "*state"] | None,
         ) -> Float[Array, "*state"]:
             return self._analyse(
-                self.prior_mean, sample_obs, sample_mask, self.obs_op, obs_covariance
+                self.prior_mean,
+                sample_obs,
+                sample_mask,
+                self.obs_op,
+                obs_covariance,
+                start=start,
             )
 
-        return jax.vmap(analyse_sample)(fill_gaps(batch.input, batch.mask), batch.mask)
+        return jax.vmap(analyse_sample)(
+            fill_gaps(batch.input, batch.mask),
+            batch.mask,
+            self._starts(initial, batch.input.shape[:1]),
+        )
 
     def analyse(
-        self, batch: Batch1D | PointObsBatch
+        self,
+        batch: Batch1D | PointObsBatch,
+        *,
+        initial: Float[Array, ...] | None = None,
     ) -> tuple[Float[Array, " batch *state"], MinimiseResult]:
         """The analysis, as ``__call__``, with the minimiser's diagnostics.
 
         Args:
             batch: A gridded [`Batch1D`][vardax.Batch1D].
+            initial: The state x₀ the minimiser starts from, ``[*state]`` for every
+                sample or ``[batch, *state]``; by default the prior mean μ_x. It does
+                not change the cost, so it chooses between the minima of a nonconvex
+                one.
 
         Returns:
             ``(analysis, result)``: the analysis of every sample and a
@@ -288,6 +322,30 @@ class ThreeDVar(eqx.Module):
         Raises:
             InputTypeError: For a ``PointObsBatch``.
             MissingInputError: If ``obs_cov_op`` is ``None``.
+            ConfigurationError: If ``initial`` is given with a ``parameterization``.
+            ShapeError: If ``initial`` has neither shape.
+
+        Examples:
+            h(x) = x² observed as 4 gives a cost with two minima, near ±2. The prior
+            𝒩(1, 1) makes the positive one the lower, and a start on either side of 0
+            finds its own:
+
+            >>> import jax, jax.numpy as jnp, lineax as lx, vardax
+            >>> from argminax.solve import GaussNewtonCG
+            >>> eye = lx.IdentityLinearOperator(jax.ShapeDtypeStruct((1,), jnp.float32))
+            >>> model = vardax.ThreeDVar(
+            ...     obs_op=vardax.CallableObs(fn=lambda x: x**2),
+            ...     prior_mean=jnp.ones(1),
+            ...     prior_cov_op=eye,
+            ...     obs_cov_op=eye,
+            ...     minimiser=GaussNewtonCG(rtol=1e-5, atol=1e-5),
+            ... )
+            >>> batch = vardax.Batch1D(input=jnp.array([[4.0]]), mask=jnp.ones((1, 1)))
+            >>> for start in (1.0, -1.9):
+            ...     xa, result = model.analyse(batch, initial=jnp.array([start]))
+            ...     print(f"{xa[0, 0]:.2f} at cost {result.cost[0]:.2f}")
+            1.94 at cost 0.47
+            -1.79 at cost 4.21
         """
         if not isinstance(batch, Batch1D):
             raise InputTypeError(
@@ -296,7 +354,9 @@ class ThreeDVar(eqx.Module):
         obs_covariance = require_obs_cov(self.obs_cov_op)
 
         def analyse_sample(
-            sample_obs: Float[Array, "*obs"], sample_mask: Float[Array, "*obs"]
+            sample_obs: Float[Array, "*obs"],
+            sample_mask: Float[Array, "*obs"],
+            start: Float[Array, "*state"] | None,
         ) -> tuple[Float[Array, "*state"], MinimiseResult]:
             return self._analyse(
                 self.prior_mean,
@@ -304,10 +364,36 @@ class ThreeDVar(eqx.Module):
                 sample_mask,
                 self.obs_op,
                 obs_covariance,
+                start=start,
                 with_result=True,
             )
 
-        return jax.vmap(analyse_sample)(fill_gaps(batch.input, batch.mask), batch.mask)
+        return jax.vmap(analyse_sample)(
+            fill_gaps(batch.input, batch.mask),
+            batch.mask,
+            self._starts(initial, batch.input.shape[:1]),
+        )
+
+    def _starts(
+        self, initial: Float[Array, ...] | None, sample_axes: tuple[int, ...]
+    ) -> Float[Array, ...] | None:
+        """The start of every sample, ``[*sample_axes, *state]``, or ``None`` for μ_x."""
+        if initial is None:
+            return None
+        if self.parameterization is not None:
+            raise ConfigurationError(
+                "initial= is a state x₀, and a parameterization has no general control "
+                "θ with g_dec(θ) = x₀. Start from the parameterization's own "
+                "init_control instead."
+            )
+        state_shape = self.prior_mean.shape
+        per_sample = (*sample_axes, *state_shape)
+        if initial.shape not in (state_shape, per_sample):
+            raise ShapeError(
+                f"initial must have the state's shape {state_shape} or, with one start "
+                f"per sample, {per_sample}; got {initial.shape}."
+            )
+        return jnp.broadcast_to(initial, per_sample).astype(self.prior_mean.dtype)
 
     def _analyse(
         self,
@@ -317,9 +403,10 @@ class ThreeDVar(eqx.Module):
         obs_op: Any,
         obs_covariance: lx.AbstractLinearOperator,
         *,
+        start: Float[Array, "*state"] | None = None,
         with_result: bool = False,
     ) -> Any:
-        """Minimise the 3D-Var cost of one sample around the prior mean μ_x."""
+        """Minimise the 3D-Var cost of one sample around μ_x, from ``start`` or μ_x."""
         # Σ̃_ε = M Σ_ε M + (I − M), so masked entries drop out of the likelihood
         masked_covariance = gaussx_linalg.masked_obs_covariance(
             obs_covariance, sample_mask
@@ -347,7 +434,7 @@ class ThreeDVar(eqx.Module):
                 return gaussx_linalg.solve(factor, obs_residual(state))
 
             return self._solve_least_squares(
-                prior_mean, whitened_obs_residual, with_result=with_result
+                prior_mean, whitened_obs_residual, start=start, with_result=with_result
             )
 
         def obs_cost(state: Float[Array, "*state"]) -> Float[Array, ""]:
@@ -356,10 +443,13 @@ class ThreeDVar(eqx.Module):
                 masked_covariance, obs_residual(state), self.cov_solver
             )
 
-        return self._solve(prior_mean, obs_cost, with_result=with_result)
+        return self._solve(prior_mean, obs_cost, start=start, with_result=with_result)
 
     def _analyse_points(
-        self, prior_mean: Float[Array, "*state"], batch: PointObsBatch
+        self,
+        prior_mean: Float[Array, "*state"],
+        batch: PointObsBatch,
+        start: Float[Array, "*state"] | None = None,
     ) -> Float[Array, "*state"]:
         """Minimise the 3D-Var cost of one point-observation sample."""
         if isinstance(self.obs_op, FieldPointObs):
@@ -388,13 +478,13 @@ class ThreeDVar(eqx.Module):
                 # rᵢ = mᵢ (yᵢ − h(x)(sᵢ, τᵢ)) / σᵢ, already whitened
                 return whitened_residual(point_op(state, batch), batch)
 
-            return self._solve_least_squares(prior_mean, point_residual)
+            return self._solve_least_squares(prior_mean, point_residual, start=start)
 
         def obs_cost(state: Float[Array, "*state"]) -> Float[Array, ""]:
             # 𝒥_o = ½ ∑ᵢ ‖rᵢ / σᵢ‖²
             return grid_point_obs_cost(self.obs_op, state, batch)
 
-        return self._solve(prior_mean, obs_cost)
+        return self._solve(prior_mean, obs_cost, start=start)
 
     def _solve(
         self,
@@ -402,17 +492,19 @@ class ThreeDVar(eqx.Module):
         obs_cost: Callable[[Array], Array] | None,
         *,
         control_obs_cost: Callable[[Any], Array] | None = None,
+        start: Float[Array, "*state"] | None = None,
         with_result: bool = False,
     ) -> Any:
-        """Minimise the background term or penalty, plus 𝒥_o, from the prior mean.
+        """Minimise the background term or penalty, plus 𝒥_o.
 
         Args:
-            prior_mean: The prior mean μ_x, the start of the minimiser and the shape of
-                the decoded state.
+            prior_mean: The prior mean μ_x, whose shape is that of the decoded state.
             obs_cost: The observation term x ↦ 𝒥_o(x), or ``None`` when
                 ``control_obs_cost`` is given.
             control_obs_cost: The observation term θ ↦ 𝒥_o(θ) of a field evaluated at
                 the observation points directly.
+            start: The first state, by default μ_x; a ``parameterization`` starts from
+                its own ``init_control``.
             with_result: Also return the minimiser's diagnostics.
 
         Returns:
@@ -464,7 +556,7 @@ class ThreeDVar(eqx.Module):
         result = run(
             self.minimiser,
             cost,
-            prior_mean,
+            prior_mean if start is None else start,
             adjoint=self.minimiser_adjoint,
             max_steps=self.max_steps,
         )
@@ -477,15 +569,17 @@ class ThreeDVar(eqx.Module):
         prior_mean: Float[Array, "*state"],
         obs_residual: Callable[[Array], Array],
         *,
+        start: Float[Array, "*state"] | None = None,
         with_result: bool = False,
     ) -> Any:
-        """Solve the whitened residuals by ``optimistix.least_squares``, from z = 0.
+        """Solve the whitened residuals by ``optimistix.least_squares``.
 
             𝒥(z) = ½ ‖z‖² + ½ ‖r̃_o(μ_x + L_x z)‖²,   L_x L_xᵀ = Σ_x
 
         Args:
             prior_mean: The prior mean μ_x.
             obs_residual: The whitened observation residual x ↦ r̃_o(x).
+            start: The first state x₀, by default μ_x, where z = 0.
             with_result: Also return the solver's diagnostics.
 
         Returns:
@@ -508,7 +602,13 @@ class ThreeDVar(eqx.Module):
         solver = self.minimiser
         # _least_squares chose this path
         assert isinstance(solver, optx.AbstractLeastSquaresSolver)
-        control = jnp.zeros(prior_sqrt.in_structure().shape, prior_mean.dtype)
+        if start is None:
+            control = jnp.zeros(prior_sqrt.in_structure().shape, prior_mean.dtype)
+        else:
+            # x₀ − μ_x, laid out on the root's own output
+            offset = (start - prior_mean).reshape(prior_sqrt.out_structure().shape)
+            # z₀ = L_x⁻¹ (x₀ − μ_x)
+            control = gaussx_linalg.solve(prior_sqrt, offset)
         if with_result:
             result = least_squares_with_result(
                 solver,
