@@ -62,6 +62,9 @@ class Batch2D(eqx.Module):
         input: Observed (masked) field y.
         mask: Binary observation mask m.
         target: Ground-truth field x_gt. Optional.
+        first_guess: The field x⁽⁰⁾ that [`FourDVarNet2D`][vardax.FourDVarNet2D]
+            starts from, such as a map by optimal interpolation. Optional; without
+            it the start is m ⊙ y.
 
     Examples:
         >>> import jax.numpy as jnp, vardax
@@ -82,6 +85,7 @@ class Batch2D(eqx.Module):
     input: Float[Array, "B T H W"]
     mask: Float[Array, "B T H W"]
     target: Float[Array, "B T H W"] | None = None
+    first_guess: Float[Array, "B T H W"] | None = None
 
 
 class Batch2DMultivar(eqx.Module):

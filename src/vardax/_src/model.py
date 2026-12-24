@@ -27,7 +27,7 @@ from ._types import Batch1D, Batch2D
 from .descent import learned_descent
 from .grad_mod import RecurrentRule
 from .priors import BilinAEPrior1D, BilinAEPrior2D
-from .protocols import GradModulator
+from .protocols import GradModulator, Prior
 
 
 def _default_adjoint() -> optx.AbstractAdjoint:
@@ -44,14 +44,22 @@ def _solve_windows(
     n_steps: int,
     prior_weight: float,
     adjoint: optx.AbstractAdjoint,
+    first_guess: Float[Array, "B T *spatial"] | None = None,
 ) -> Float[Array, "B T *spatial"]:
     """Learned descent on 𝒥 = 𝒥_o + β_p 𝒥_p for each window of a batch.
 
-    𝒥_o = ‖m ⊙ (x − y)‖²,   𝒥_p = ‖x − g_ae(x; θ)‖²,   x⁽⁰⁾ = m ⊙ y
+    𝒥_o = ‖m ⊙ (x − y)‖²,   𝒥_p = ‖x − g_ae(x; θ)‖²
+
+    The descent starts from ``first_guess``, or from m ⊙ y without one.
     """
+    if first_guess is None:
+        # x⁽⁰⁾ = m ⊙ y
+        first_guess = mask * inputs
 
     def solve_one(
-        observed: Float[Array, "T ..."], weights: Float[Array, "T ..."]
+        observed: Float[Array, "T ..."],
+        weights: Float[Array, "T ..."],
+        first: Float[Array, "T ..."],
     ) -> Float[Array, "T ..."]:
         def cost(x: Float[Array, "T ..."]) -> Float[Array, ""]:
             # m ⊙ (x − y)
@@ -66,11 +74,9 @@ def _solve_windows(
             # 𝒥 = 𝒥_o + β_p 𝒥_p
             return obs_cost + prior_weight * prior_cost
 
-        # x⁽⁰⁾ = m ⊙ y
-        first = weights * observed
         return learned_descent(cost, rule, first, n_steps, adjoint=adjoint)
 
-    return jax.vmap(solve_one)(inputs, mask)
+    return jax.vmap(solve_one)(inputs, mask, first_guess)
 
 
 class FourDVarNet1D(eqx.Module):
@@ -298,8 +304,8 @@ class FourDVarNet2D(eqx.Module):
     fields with two spatial axes.
 
     Algorithm:
-        1. Start each window from the masked observations, x⁽⁰⁾ = m ⊙ y, with the
-           carry c⁽⁰⁾ = ``grad_mod.init_carry(x⁽⁰⁾)``.
+        1. Start each window from ``batch.first_guess``, or from the masked
+           observations, x⁽⁰⁾ = m ⊙ y, without one, with the carry c⁽⁰⁾ = ``grad_mod.init_carry(x⁽⁰⁾)``.
         2. Run N_iter = ``n_solver_steps`` iterations of
            [`learned_descent`][vardax.learned_descent].
         3. Return the final iterates x^(N_iter). An ``argminax.adjoint.KStep``
@@ -309,7 +315,7 @@ class FourDVarNet2D(eqx.Module):
         n_time: Number of time steps T in a window.
         height: Spatial height H.
         width: Spatial width W.
-        latent_dim: Dimensionality of the prior's latent code.
+        latent_dim: Dimensionality of the default prior's latent code.
         hidden_dim: Number of hidden channels of the default ConvLSTM rule.
         n_solver_steps: Number of solver iterations N_iter to unroll.
         alpha: Output scale of the default ConvLSTM rule, Δx = −α W_out ∗ h′
@@ -322,9 +328,14 @@ class FourDVarNet2D(eqx.Module):
         key: PRNG key for the prior and the default rule's weights.
         grad_mod: The update rule g_θ, any [`GradModulator`][vardax.GradModulator];
             ``None`` builds the ConvLSTM [`RecurrentRule`][vardax.RecurrentRule].
+        prior: The prior g_ae(·; θ), any [`Prior`][vardax.Prior] on a batch
+            ``(B, T, H, W)``; ``None`` builds a dense
+            [`BilinAEPrior2D`][vardax.BilinAEPrior2D], whose size grows with
+            T × H × W. On large patches give a
+            [`ConvAEPrior2D`][vardax.ConvAEPrior2D].
 
     Attributes:
-        prior: BilinAEPrior2D learned prior g_ae(·; θ).
+        prior: The prior g_ae(·; θ).
         grad_mod: The update rule g_θ.
 
     Examples:
@@ -364,13 +375,35 @@ class FourDVarNet2D(eqx.Module):
         ... )
         >>> bool(jnp.allclose(fast(batch), model(batch), atol=1e-5))
         True
+
+        A convolutional prior, and a descent that starts from a map:
+
+        >>> prior = vdx.ConvAEPrior2D(
+        ...     n_time=3, latent_channels=4, key=jax.random.PRNGKey(1)
+        ... )
+        >>> model = vdx.FourDVarNet2D(
+        ...     n_time=3,
+        ...     height=4,
+        ...     width=5,
+        ...     hidden_dim=3,
+        ...     n_solver_steps=2,
+        ...     prior=prior,
+        ...     key=jax.random.PRNGKey(0),
+        ... )
+        >>> batch = vdx.Batch2D(
+        ...     input=jnp.ones((1, 3, 4, 5)),
+        ...     mask=jnp.ones((1, 3, 4, 5)),
+        ...     first_guess=jnp.full((1, 3, 4, 5), 0.5),
+        ... )
+        >>> model(batch).shape
+        (1, 3, 4, 5)
     """
 
     n_solver_steps: int = eqx.field(static=True)
     alpha: float = eqx.field(static=True)
     prior_weight: float = eqx.field(static=True)
     solver_adjoint: optx.AbstractAdjoint = eqx.field(static=True)
-    prior: BilinAEPrior2D
+    prior: Prior
     grad_mod: GradModulator
 
     def __init__(
@@ -387,19 +420,22 @@ class FourDVarNet2D(eqx.Module):
         *,
         key: PRNGKeyArray,
         grad_mod: GradModulator | None = None,
+        prior: Prior | None = None,
     ) -> None:
         self.n_solver_steps = n_solver_steps
         self.alpha = alpha
         self.prior_weight = prior_weight
         self.solver_adjoint = solver_adjoint or _default_adjoint()
         key_prior, key_grad = jax.random.split(key)
-        self.prior = BilinAEPrior2D(
-            latent_dim=latent_dim,
-            n_time=n_time,
-            height=height,
-            width=width,
-            key=key_prior,
-        )
+        if prior is None:
+            prior = BilinAEPrior2D(
+                latent_dim=latent_dim,
+                n_time=n_time,
+                height=height,
+                width=width,
+                key=key_prior,
+            )
+        self.prior = prior
         if grad_mod is None:
             # the ConvLSTM rule of 4DVarNet: Δx = −α W_out ∗ h′
             grad_mod = RecurrentRule.init(
@@ -413,7 +449,7 @@ class FourDVarNet2D(eqx.Module):
         Dispatches on ``solver_adjoint`` to pick the differentiation path.
 
         Args:
-            batch: Observed batch (y, m).
+            batch: Observed batch (y, m), with the first guess x⁽⁰⁾ if there is one.
 
         Returns:
             Reconstructed state x^(N_iter) with the shape of ``batch.input``.
@@ -428,6 +464,7 @@ class FourDVarNet2D(eqx.Module):
             n_steps=self.n_solver_steps,
             prior_weight=self.prior_weight,
             adjoint=self.solver_adjoint,
+            first_guess=batch.first_guess,
         )
 
     def _call_implicit(self, batch: Batch2D) -> Float[Array, "B T H W"]:

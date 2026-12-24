@@ -62,7 +62,7 @@ manifold.
     options:
       show_root_heading: false
       show_root_toc_entry: false
-      members: [IdentityPrior, L63Prior, L96Prior, MLPAEPrior1D, ConvAEPrior1D, BilinAEPrior1D, BilinAEPrior2D, BilinAEPrior2DMultivar]
+      members: [IdentityPrior, L63Prior, L96Prior, MLPAEPrior1D, ConvAEPrior1D, ConvAEPrior2D, BilinAEPrior1D, BilinAEPrior2D, BilinAEPrior2DMultivar]
 
 ## Dynamical priors
 

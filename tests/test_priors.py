@@ -1,5 +1,7 @@
 """Tests for vardax._src.priors."""
 
+import equinox as eqx
+import jax
 import jax.numpy as jnp
 import pytest
 
@@ -7,10 +9,13 @@ from vardax import (
     BilinAEPrior1D,
     BilinAEPrior2D,
     BilinAEPrior2DMultivar,
+    ConfigurationError,
     ConvAEPrior1D,
+    ConvAEPrior2D,
     L63Prior,
     L96Prior,
     MLPAEPrior1D,
+    ShapeError,
 )
 
 
@@ -97,3 +102,30 @@ class TestConvAEPrior1D:
         x = jnp.ones((2, 3, 10))
         out = model(x)
         assert out.shape == (2, 3, 10)
+
+
+class TestConvAEPrior2D:
+    def test_the_weights_do_not_grow_with_the_patch(self, rng):
+        prior = ConvAEPrior2D(n_time=7, key=rng)
+        weights = sum(
+            leaf.size for leaf in jax.tree.leaves(eqx.filter(prior, eqx.is_array))
+        )
+        # 9 weights and a bias per pair of channels: 7 → 64, 3 × 64 → 64, 128 → 7
+        assert weights == 9 * (7 * 64 + 3 * 64 * 64 + 128 * 7) + 4 * 64 + 7
+        assert prior(jnp.ones((1, 7, 9, 12))).shape == (1, 7, 9, 12)
+
+    def test_it_is_the_formula_on_the_full_grid(self, rng):
+        prior = ConvAEPrior2D(n_time=2, latent_channels=3, coarsening=1, key=rng)
+        x = jax.random.normal(rng, (1, 2, 5, 6))
+        h = jax.nn.relu(prior._enc_conv(x[0]))
+        product = prior._bilin_conv_a(h) * prior._bilin_conv_b(h)
+        expected = prior._dec_conv(jnp.concatenate([prior._linear_conv(h), product]))
+        assert jnp.allclose(prior(x)[0], expected, atol=1e-6)
+
+    def test_bad_settings_are_refused(self, rng):
+        with pytest.raises(ConfigurationError, match="kernel_size"):
+            ConvAEPrior2D(n_time=2, kernel_size=4, key=rng)
+        with pytest.raises(ConfigurationError, match="coarsening"):
+            ConvAEPrior2D(n_time=2, coarsening=0, key=rng)
+        with pytest.raises(ShapeError, match="time dimension"):
+            ConvAEPrior2D(n_time=2, latent_channels=2, key=rng)(jnp.ones((1, 3, 4, 4)))

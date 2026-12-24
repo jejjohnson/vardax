@@ -677,3 +677,122 @@ class ConvAEPrior1D(eqx.Module):
             return self._dec_conv(hidden)
 
         return jax.vmap(_forward)(x)
+
+
+class ConvAEPrior2D(eqx.Module):
+    """Convolutional bilinear autoencoder prior for 2-D fields.
+
+        x̄ = resize(x),   h = relu(W_in ⋆ x̄)
+        x̂ = resize(W_out ⋆ [W_1 ⋆ h, (W_2 ⋆ h) ⊙ (W_3 ⋆ h)])
+
+    after the prior of 4DVarNet for sea level, where ⋆ is a convolution over the
+    two spatial axes, the T times are the channels, and the resizes go to a grid
+    ``coarsening`` times coarser and back. The number of weights depends on T and
+    not on H × W: 123,000 for a week of maps with the defaults, where
+    [`BilinAEPrior2D`][vardax.BilinAEPrior2D] has 78 million on patches of
+    240 × 240.
+
+    Algorithm:
+        1. Average the maps to a grid ``coarsening`` times coarser.
+        2. Apply W_in and a ReLU, then the linear and the bilinear branch.
+        3. Join the branches with W_out and interpolate linearly to H × W.
+
+    The convolutions repeat the edge values outside the patch, which has open
+    boundaries.
+
+    Args:
+        n_time: Number of time steps T, the channels of the input and the output.
+        latent_channels: Channels of h and of each branch.
+        kernel_size: Convolution kernel size, a positive odd integer.
+        coarsening: How many times coarser the inner grid is, a positive integer;
+            1 keeps the grid.
+        key: PRNG key for the convolution weights.
+
+    Raises:
+        ConfigurationError: If ``kernel_size`` is not a positive odd integer or
+            ``coarsening`` is not positive.
+        ShapeError: On call, if the input's time dimension differs from ``n_time``.
+
+    Examples:
+        >>> import jax, jax.numpy as jnp
+        >>> from vardax import ConvAEPrior2D
+        >>> prior = ConvAEPrior2D(
+        ...     n_time=3, latent_channels=4, key=jax.random.PRNGKey(0)
+        ... )
+        >>> prior(jnp.ones((1, 3, 8, 9))).shape
+        (1, 3, 8, 9)
+
+        The same weights take a patch of another size:
+
+        >>> prior(jnp.ones((2, 3, 20, 16))).shape
+        (2, 3, 20, 16)
+    """
+
+    n_time: int = eqx.field(static=True)
+    coarsening: int = eqx.field(static=True)
+    _enc_conv: eqx.nn.Conv2d
+    _linear_conv: eqx.nn.Conv2d
+    _bilin_conv_a: eqx.nn.Conv2d
+    _bilin_conv_b: eqx.nn.Conv2d
+    _dec_conv: eqx.nn.Conv2d
+
+    def __init__(
+        self,
+        n_time: int,
+        latent_channels: int = 64,
+        kernel_size: int = 3,
+        coarsening: int = 2,
+        *,
+        key: PRNGKeyArray,
+    ) -> None:
+        if kernel_size <= 0 or kernel_size % 2 == 0:
+            raise ConfigurationError(
+                f"kernel_size must be a positive odd integer, got {kernel_size}."
+            )
+        if coarsening < 1:
+            raise ConfigurationError(f"coarsening must be positive, got {coarsening}.")
+        self.n_time = n_time
+        self.coarsening = coarsening
+
+        def conv(
+            in_channels: int, out_channels: int, key: PRNGKeyArray
+        ) -> eqx.nn.Conv2d:
+            return eqx.nn.Conv2d(
+                in_channels,
+                out_channels,
+                kernel_size,
+                padding="SAME",
+                padding_mode="REPLICATE",
+                key=key,
+            )
+
+        keys = jax.random.split(key, 5)
+        self._enc_conv = conv(n_time, latent_channels, keys[0])
+        self._linear_conv = conv(latent_channels, latent_channels, keys[1])
+        self._bilin_conv_a = conv(latent_channels, latent_channels, keys[2])
+        self._bilin_conv_b = conv(latent_channels, latent_channels, keys[3])
+        self._dec_conv = conv(2 * latent_channels, n_time, keys[4])
+
+    def __call__(self, x: Float[Array, "B T H W"]) -> Float[Array, "B T H W"]:
+        if x.shape[1] != self.n_time:
+            raise ShapeError(
+                f"Input time dimension {x.shape[1]} does not match "
+                f"n_time={self.n_time}."
+            )
+        return jax.vmap(self._reconstruct)(x)
+
+    def _reconstruct(self, sample: Float[Array, "T H W"]) -> Float[Array, "T H W"]:
+        """x̂ for one window."""
+        times, height, width = sample.shape
+        # rounded up, so that a patch smaller than the factor keeps a cell
+        coarse = (-(-height // self.coarsening), -(-width // self.coarsening))
+        # x̄: each coarse value a weighted mean of the cells around it
+        averaged = jax.image.resize(sample, (times, *coarse), "linear")
+        # h = relu(W_in ⋆ x̄)
+        hidden = jax.nn.relu(self._enc_conv(averaged))
+        # (W_2 ⋆ h) ⊙ (W_3 ⋆ h)
+        product = self._bilin_conv_a(hidden) * self._bilin_conv_b(hidden)
+        # W_out ⋆ [W_1 ⋆ h, …]
+        joined = jnp.concatenate([self._linear_conv(hidden), product])
+        decoded = self._dec_conv(joined)
+        return jax.image.resize(decoded, sample.shape, "linear")
