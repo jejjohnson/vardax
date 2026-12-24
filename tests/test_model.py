@@ -1,11 +1,12 @@
 """Tests for vardax._src.model."""
 
+import equinox as eqx
 import jax
 import jax.numpy as jnp
 import optimistix as optx
 import pytest
 
-from vardax import FourDVarNet1D, FourDVarNet2D
+from vardax import Batch2D, ConvAEPrior2D, FourDVarNet1D, FourDVarNet2D
 from vardax.adjoints import OneStepAdjoint
 
 
@@ -55,6 +56,45 @@ class TestFourDVarNet2D:
         )
         with pytest.raises(NotImplementedError):
             model(batch_2d)
+
+    def test_no_step_returns_the_first_guess(self, rng, batch_2d):
+        """Without a step the answer is the start: the guess, or m ⊙ y."""
+        _B, T, H, W = batch_2d.input.shape
+        prior = ConvAEPrior2D(n_time=T, latent_channels=2, key=rng)
+        model = FourDVarNet2D(
+            n_time=T,
+            height=H,
+            width=W,
+            hidden_dim=2,
+            n_solver_steps=0,
+            prior=prior,
+            key=rng,
+        )
+        assert model.prior is prior
+        guess = jnp.full_like(batch_2d.input, 0.3)
+        started = Batch2D(batch_2d.input, batch_2d.mask, first_guess=guess)
+        assert jnp.allclose(model(started), guess)
+        assert jnp.allclose(model(batch_2d), batch_2d.mask * batch_2d.input)
+
+    def test_it_trains_with_a_convolutional_prior(self, rng, batch_2d):
+        _B, T, H, W = batch_2d.input.shape
+        model = FourDVarNet2D(
+            n_time=T,
+            height=H,
+            width=W,
+            hidden_dim=2,
+            n_solver_steps=1,
+            prior=ConvAEPrior2D(n_time=T, latent_channels=2, key=rng),
+            key=rng,
+        )
+
+        @eqx.filter_grad
+        def gradient(net):
+            return jnp.mean((net(batch_2d) - batch_2d.target) ** 2)
+
+        for weight in jax.tree.leaves(eqx.filter(gradient(model).prior, eqx.is_array)):
+            assert jnp.all(jnp.isfinite(weight))
+            assert jnp.any(weight != 0.0)
 
 
 class TestFourDVarNet1DAdjointDispatch:

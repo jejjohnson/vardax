@@ -180,6 +180,7 @@ vardax ships these priors:
 |---|---|---|
 | `BilinAEPrior1D/2D/2DMultivar` | $g_\text{ae}(\vect{x}) = g_\text{dec}(\text{ReLU}(\mat{W}_a \vect{x}) \odot \tanh(\mat{W}_b \vect{x}))$ | Standard 4DVarNet starting point |
 | `ConvAEPrior1D` | Periodic 1D convolutional AE | Periodic 1D fields (Lorenz-96) |
+| `ConvAEPrior2D` | Bilinear convolutional AE on a coarser grid | Large 2D patches, where a dense AE has too many weights: `FourDVarNet2D(..., prior=ConvAEPrior2D(n_time, key=key))` |
 | `MLPAEPrior1D` | Dense MLP AE | Low-dimensional states (Lorenz-63) |
 | `IdentityPrior` | $g_\text{ae}(\vect{x}) = \vect{x}$ | Pure obs-driven baseline; recovers classical 4DVar with a fixed-step modulator |
 | `DynamicalPrior` | $g_\text{ae}(\vect{x}) = f^n(\vect{x})$ via somax / plumax forward | Physics-informed 4DVarNet |
