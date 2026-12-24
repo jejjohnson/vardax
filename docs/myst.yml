@@ -74,27 +74,78 @@ project:
           children:
             - file: notation.md
             - file: references.md
-    - title: Tutorials
+    # Follows the parts, chapters and numbers of `notebooks/tutorials.md`. A new page goes
+    # under its chapter there; a chapter without a page yet is only on that page.
+    - title: "Tutorials: Correct the forecast"
       children:
         - file: notebooks/tutorials.md
+          title: "Contents: the whole plan"
         - file: notebooks/index.md
-        - file: notebooks/01_model_based_4dvar_L63.ipynb
-        - file: notebooks/02_unrolling_vs_fixedpoint_L63.ipynb
-        - file: notebooks/03_4dvarnet_L63.ipynb
-        - file: notebooks/04_4dvarnet_2d_demo.ipynb
-        - file: notebooks/05_end_to_end_L63.ipynb
-        - file: notebooks/06_end_to_end_L96.ipynb
-        - file: notebooks/07_prior_pretraining_L63.ipynb
-        - file: notebooks/08_classical_4dvar_vs_4dvarnet_L63.ipynb
-        - file: notebooks/09_param_estimation_L63.ipynb
-        - file: notebooks/10_bilevel_opt_L63.ipynb
-        - file: notebooks/11_gradient_learning_L63.ipynb
-        - file: notebooks/12_weak_constraint_4dvar_L63.ipynb
-        - file: notebooks/13_neural_closure_L96.ipynb
-        - file: notebooks/14_posterior_uncertainty_L63.ipynb
-        - file: notebooks/15_observation_operators.ipynb
-        - file: notebooks/16_cycled_assimilation_L63.ipynb
-        - file: notebooks/17_amortized_posterior_L63.ipynb
+          title: About the written notebooks
+        - title: I · One moment
+          children:
+            - title: "2 · What the instrument sees"
+              children:
+                - file: notebooks/15_observation_operators.ipynb
+                  title: "2.1 Observation operators"
+        - title: "III · All at once: the window"
+          children:
+            - title: "9 · One trajectory"
+              children:
+                - file: notebooks/01_model_based_4dvar_L63.ipynb
+                  title: "9.1 Model-based 4DVar"
+                - file: notebooks/12_weak_constraint_4dvar_L63.ipynb
+                  title: "9.3 Weak-constraint 4DVar"
+            - title: "11 · Window after window"
+              children:
+                - file: notebooks/16_cycled_assimilation_L63.ipynb
+                  title: "11.1 Cycled assimilation"
+        - title: V · Can you trust it?
+          children:
+            - title: "15 · How sure are you?"
+              children:
+                - file: notebooks/14_posterior_uncertainty_L63.ipynb
+                  title: "15.1 Posterior uncertainty"
+        - title: VII · The model has unknowns
+          children:
+            - title: "18 · Parameters"
+              children:
+                - file: notebooks/09_param_estimation_L63.ipynb
+                  title: "18.1 Parameter estimation"
+            - title: "19 · Settings"
+              children:
+                - file: notebooks/10_bilevel_opt_L63.ipynb
+                  title: "19.1 Bilevel optimisation"
+        - title: VIII · Learn the parts
+          children:
+            - title: "20 · The model"
+              children:
+                - file: notebooks/13_neural_closure_L96.ipynb
+                  title: "20.1 Neural closures"
+            - title: "21 · The prior"
+              children:
+                - file: notebooks/07_prior_pretraining_L63.ipynb
+                  title: "21.1 Prior pre-training"
+            - title: "22 · The solver"
+              children:
+                - file: notebooks/02_unrolling_vs_fixedpoint_L63.ipynb
+                  title: "22.1 Unrolling vs fixed point"
+                - file: notebooks/03_4dvarnet_L63.ipynb
+                  title: "22.1 4DVarNet on Lorenz-63"
+                - file: notebooks/04_4dvarnet_2d_demo.ipynb
+                  title: "22.1 4DVarNet in 2-D"
+                - file: notebooks/05_end_to_end_L63.ipynb
+                  title: "22.1 The whole pipeline, Lorenz-63"
+                - file: notebooks/06_end_to_end_L96.ipynb
+                  title: "22.1 The whole pipeline, Lorenz-96"
+                - file: notebooks/08_classical_4dvar_vs_4dvarnet_L63.ipynb
+                  title: "22.1 Classical 4DVar vs 4DVarNet"
+                - file: notebooks/11_gradient_learning_L63.ipynb
+                  title: "22.2 Learning the gradient update"
+            - title: "23 · All of it"
+              children:
+                - file: notebooks/17_amortized_posterior_L63.ipynb
+                  title: "23.1 Amortized posterior"
     - title: Design docs
       children:
         - file: design/README.md
