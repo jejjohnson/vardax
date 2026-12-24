@@ -98,7 +98,7 @@ uv does not read a dependency's `[tool.uv.sources]`, so a project that depends o
 dependencies = ["vardax"]
 
 [tool.uv.sources]
-vardax = { git = "https://github.com/jejjohnson/vardax", tag = "v0.5.1" }  # x-release-please-version
+vardax = { git = "https://github.com/jejjohnson/vardax", tag = "v0.5.2" }  # x-release-please-version
 argminax = { git = "https://github.com/jejjohnson/argminax", tag = "v0.1.1" }
 gaussx-linalg = { git = "https://github.com/jejjohnson/gaussx", subdirectory = "packages/gaussx-linalg", rev = "gaussx-v0.10.0" }
 gaussx-infer = { git = "https://github.com/jejjohnson/gaussx", subdirectory = "packages/gaussx-infer", rev = "gaussx-v0.10.0" }

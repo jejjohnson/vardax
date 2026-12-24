@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.5.2](https://github.com/jejjohnson/vardax/compare/v0.5.1...v0.5.2) (2026-12-24)
+
+
+### Features
+
+* convolutional prior and first guess for the 2-d 4dvarnet ([#357](https://github.com/jejjohnson/vardax/issues/357)) ([58602e7](https://github.com/jejjohnson/vardax/commit/58602e79f585ac06152c230a0be025e158ac16cf))
+* **obs_operators:** read a trajectory at each observation's time in GridPointObs ([#359](https://github.com/jejjohnson/vardax/issues/359)) ([c24c236](https://github.com/jejjohnson/vardax/commit/c24c236127867a9e933e122783191bb217fa0c23)), refs [#319](https://github.com/jejjohnson/vardax/issues/319)
+* **posterior:** solver uncertainty from BayesCG for the Laplace and Gauss–Newton posteriors and the 4D-Var increment ([#339](https://github.com/jejjohnson/vardax/issues/339)) ([99b39d7](https://github.com/jejjohnson/vardax/commit/99b39d7535ab3cca7f3edc5d1555e82c614f8bec)), refs [#334](https://github.com/jejjohnson/vardax/issues/334)
+* **threedvar:** add initial= to ThreeDVar ([#358](https://github.com/jejjohnson/vardax/issues/358)) ([80e7b6c](https://github.com/jejjohnson/vardax/commit/80e7b6cdfde55031ac941fe86bcd6662a766538f)), refs [#315](https://github.com/jejjohnson/vardax/issues/315)
+
 ## [0.5.1](https://github.com/jejjohnson/vardax/compare/v0.5.0...v0.5.1) (2026-12-05)
 
 
