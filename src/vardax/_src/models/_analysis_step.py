@@ -168,6 +168,13 @@ def _resolve_obs_err_cov(
                 f"sample has shape {tuple(obs_shape)}."
             )
         return obs_err_cov
+    if isinstance(obs_err_cov, list | tuple):
+        raise InputTypeError(
+            f"obs_err_cov is a {type(obs_err_cov).__name__} of {len(obs_err_cov)}, one "
+            "covariance per time, as SmootherCycle(obs_err_source=...) passes it; "
+            "an analysis takes one covariance for its whole window. Pass an array "
+            "for variances per channel."
+        )
     try:
         variances = jnp.asarray(obs_err_cov, dtype=dtype)
     except TypeError as exc:
