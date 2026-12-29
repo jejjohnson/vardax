@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.3](https://github.com/jejjohnson/vardax/compare/v0.5.2...v0.5.3) (2026-12-29)
+
+
+### Bug Fixes
+
+* **models:** refuse a list of covariances in the analysis step ([#363](https://github.com/jejjohnson/vardax/issues/363)) ([2b27346](https://github.com/jejjohnson/vardax/commit/2b273460bbba65b37975b86db882c6c32aa35759))
+
 ## [0.5.2](https://github.com/jejjohnson/vardax/compare/v0.5.1...v0.5.2) (2026-12-24)
 
 
