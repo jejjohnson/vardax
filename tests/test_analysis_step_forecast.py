@@ -30,6 +30,7 @@ import pytest
 from pipekit_ops import Lambda
 
 from vardax import (
+    InputTypeError,
     LinearObs,
     LinearParameterization,
     MaskedIdentity,
@@ -200,6 +201,14 @@ class TestOIAnalysisStep:
         step = _oi(p).as_analysis_step()
         with pytest.raises(ValueError, match="forecast must be one state"):
             _call(step, p, jnp.zeros(N + 1), p["y"])
+
+    @pytest.mark.parametrize("kind", [list, tuple])
+    def test_rejects_one_covariance_per_time(self, kind):
+        """M scalars, one per time, must not be read as M variances per channel."""
+        p = _problem()
+        step = _oi(p).as_analysis_step()
+        with pytest.raises(InputTypeError, match="one covariance per time"):
+            _call(step, p, p["forecast"], p["y"], obs_err_cov=kind([0.1] * M))
 
     def test_rejects_obs_err_cov_of_the_wrong_shape(self):
         p = _problem()
